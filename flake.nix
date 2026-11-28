@@ -2,7 +2,8 @@
   description = "Phenix AI Neovim client";
 
   inputs = {
-    phenix-ai.url = "github:matthis-k/phenix-ai";
+    # Retain the existing runtime until FBP restores the ACP package contract.
+    phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     nixpkgs.follows = "phenix-ai/nixpkgs";
   };
 
