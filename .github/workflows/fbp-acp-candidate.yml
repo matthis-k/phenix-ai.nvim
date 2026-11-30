@@ -1,0 +1,36 @@
+name: FBP ACP candidate
+on:
+  pull_request:
+    paths:
+      - 'lua/**'
+      - 'tests/fbp_acp_product.lua'
+      - '.github/workflows/fbp-acp-candidate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Use shared Phenix binary cache
+        if: ${{ vars.PHENIX_CACHIX_CACHE != '' }}
+        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866
+        with:
+          name: ${{ vars.PHENIX_CACHIX_CACHE }}
+          skipPush: true
+      - name: Verify exact FBP runtime through Lua SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          runtime="$(nix build --no-link --print-out-paths 'github:matthis-k/phenix-ai/27e98c68b9e8ecb9638446a4c5e0b0f2681e2e98#phenix-agent')"
+          export PHENIX_FBP_BIN="$runtime/bin/phenix-agent"
+          test -x "$PHENIX_FBP_BIN"
+          export PHENIX_FBP_STATE="$(mktemp -d)"
+          trap 'rm -rf "$PHENIX_FBP_STATE"' EXIT
+          chmod 700 "$PHENIX_FBP_STATE"
+          nix shell nixpkgs#neovim -c nvim --headless -u NONE --cmd "set rtp^=$PWD" -l tests/fbp_acp_product.lua
