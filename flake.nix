@@ -357,6 +357,9 @@
           fbp-review-product = pkgs.runCommand "phenix-ai-nvim-fbp-review-product"
             { nativeBuildInputs = [ pkgs.neovim ]; }
             ''
+              set -euo pipefail
+              unset PHENIX_FBP_TEST_BIN PHENIX_FBP_REVIEW_STATE
+              export PHENIX_BASIC_SQLITE_PATH="$TMPDIR/basic-must-not-be-created.sqlite"
               export HOME="$TMPDIR/home"
               export XDG_STATE_HOME="$TMPDIR/state"
               export XDG_CACHE_HOME="$TMPDIR/cache"
