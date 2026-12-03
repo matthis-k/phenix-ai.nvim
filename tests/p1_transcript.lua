@@ -57,4 +57,19 @@ assert(model.rebuild(snapshot2) ~= nil)
 assert(not adapter:apply({ type = "session.updated", session_id = "s1",
   update = { sessionUpdate = "unknown", content = {type = "text", text="x"} } }))
 assert(adapter:session("s1").through_sequence == 5)
+for _, value in ipairs({ "one", "two" }) do
+  update("standard-acp", "user_message_chunk", { content = { type = "text", text = value } })
+  update("standard-acp", "agent_message_chunk", { content = { type = "text", text = "answer " } })
+  update("standard-acp", "agent_message_chunk", { content = { type = "text", text = value } })
+end
+local standard = assert(model.rebuild(adapter:session("standard-acp")))
+local hydrated = {}
+for _, key in ipairs(standard.order) do
+  local node = standard.nodes[key]
+  hydrated[#hydrated + 1] = { node.role, node.text }
+end
+assert(vim.deep_equal(hydrated, {
+  { "user", "one" }, { "assistant", "answer one" },
+  { "user", "two" }, { "assistant", "answer two" },
+}), vim.inspect(hydrated))
 print("P1 ACP notifications project into existing rich transcript model")

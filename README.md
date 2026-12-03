@@ -103,3 +103,17 @@ The runtime exclusively owns sessions, graph execution, model/provider catalogs,
 `nix flake check -L` validates the installed P1 default and Basic ACP product. The product acceptance covers real Neovim chat, two turns with tool calls, resource links, failure/retry of a missing ACP executable and replay of SQLite-journal history. Unit tests cover request/permission validation and callback lifetime. No oldmain code path is exercised or shipped.
 
 See [the client roadmap](spec/p1-p2-client-roadmap.md), [P1 SDK contract](spec/p1-client-sdk.md) and [runtime management issue #891](https://github.com/matthis-k/phenix-ai/issues/891). Advanced agent, MCP client-contributed capabilities and A2UI negotiation are additive later work, not alternative P1 backends.
+
+## Isolated FBP editor preview
+
+On x86_64 Linux the optional `phenix-ai-nvim-fbp-review` artifact exercises the
+real FBP ACP executable with a deterministic local provider. It does not replace
+Basic or the existing authenticated product. Use the usual `:Phenix new`,
+compose/send, and `:Phenix session load <id>` flow. Restart/replay uses the same
+project directory. The default preview state lives under
+`$XDG_STATE_HOME/phenix/fbp-review` (or `~/.local/state/phenix/fbp-review`);
+use a distinct `PHENIX_FBP_REVIEW_STATE` per simultaneous preview process.
+
+This is for validating the editor/runtime boundary without network credentials or
+workspace writes. The preview does not claim model switching, session discovery,
+or the old interactive Auth and OAuth workflows.

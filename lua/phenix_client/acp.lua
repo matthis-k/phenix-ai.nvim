@@ -305,7 +305,8 @@ function Backend:start(callback)
   end
   self.job = job
   self:_request("initialize", {
-    protocolVersion = 1, clientCapabilities = vim.empty_dict(),
+    protocolVersion = 1,
+    clientCapabilities = { _meta = { ["io.github.matthis-k.phenix-ai/liveUserMessage"] = true } },
   }, function(value, err)
     if err then self:_fail(err); return end
     if not value or value.protocolVersion ~= 1 then
