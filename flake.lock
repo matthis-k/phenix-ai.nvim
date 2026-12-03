@@ -16,6 +16,22 @@
         "type": "github"
       }
     },
+    "nixpkgs_2": {
+      "locked": {
+        "lastModified": 1783776592,
+        "narHash": "sha256-UgCQzxeWI75XM8G+hPrPh+MKzEPjG3SpAj7dtqSbksA=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "e7a3ca8092b61ff85b6a45bf863ea2b2d6a661b3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "e7a3ca8092b61ff85b6a45bf863ea2b2d6a661b3",
+        "type": "github"
+      }
+    },
     "phenix-ai": {
       "inputs": {
         "nixpkgs": "nixpkgs"
@@ -35,13 +51,50 @@
         "type": "github"
       }
     },
+    "phenix-ai-fbp": {
+      "inputs": {
+        "nixpkgs": "nixpkgs_2",
+        "phenix-flake-ci": "phenix-flake-ci"
+      },
+      "locked": {
+        "lastModified": 1796331601,
+        "narHash": "sha256-acpAE6k7qab87hlKwQYoRNaJgpmlHI+zMiqwLx9BrWQ=",
+        "owner": "matthis-k",
+        "repo": "phenix-ai",
+        "rev": "52bd7fd064c2a74653d3a41c007e74b3ab57d7a0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "matthis-k",
+        "repo": "phenix-ai",
+        "rev": "52bd7fd064c2a74653d3a41c007e74b3ab57d7a0",
+        "type": "github"
+      }
+    },
+    "phenix-flake-ci": {
+      "locked": {
+        "lastModified": 1793272695,
+        "narHash": "sha256-mv/D5BkrE51dfmjQdNSae4AoA+TmGxoIxQSngt8m/hw=",
+        "owner": "matthis-k",
+        "repo": "phenix-flake-ci",
+        "rev": "e83c6029afc0140a242ae8240dbff6efe5979725",
+        "type": "github"
+      },
+      "original": {
+        "owner": "matthis-k",
+        "repo": "phenix-flake-ci",
+        "rev": "e83c6029afc0140a242ae8240dbff6efe5979725",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "nixpkgs": [
           "phenix-ai",
           "nixpkgs"
         ],
-        "phenix-ai": "phenix-ai"
+        "phenix-ai": "phenix-ai",
+        "phenix-ai-fbp": "phenix-ai-fbp"
       }
     }
   },
