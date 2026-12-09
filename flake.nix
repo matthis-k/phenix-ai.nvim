@@ -5,7 +5,7 @@
     # Retain the existing runtime until FBP restores the ACP package contract.
     phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
-    phenix-ai-fbp.url = "github:matthis-k/phenix-ai/2bb08aa0c70f65a00324783fb06bfb4d1fd121fd";
+    phenix-ai-fbp.url = "github:matthis-k/phenix-ai/e9fccbadb2bab96d454ebf78c2612679aaf2a7a7";
     nixpkgs.follows = "phenix-ai/nixpkgs";
   };
 
