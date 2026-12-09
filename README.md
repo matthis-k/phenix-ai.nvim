@@ -117,3 +117,26 @@ use a distinct `PHENIX_FBP_REVIEW_STATE` per simultaneous preview process.
 This is for validating the editor/runtime boundary without network credentials or
 workspace writes. The preview does not claim model switching, session discovery,
 or the old interactive Auth and OAuth workflows.
+
+### Real FBP inference
+
+The separately packaged `phenix-ai-nvim-fbp` client starts the same FBP runtime
+with an explicitly configured provider, connection, protocol, model, credential
+source and private session root. For anonymous access:
+
+```sh
+export PHENIX_FBP_PROVIDER=ovhcloud-anonymous
+export PHENIX_FBP_CONNECTION=api
+export PHENIX_FBP_PROTOCOL=chat-completions
+export PHENIX_FBP_MODEL=Olala-v1.0-mini-7A1B
+export PHENIX_FBP_CREDENTIAL=anonymous
+export PHENIX_FBP_STATE="$HOME/.local/state/phenix/fbp-ovhcloud"
+```
+
+For OpenRouter, select `openrouter`, an exact compatible model and
+`PHENIX_FBP_CREDENTIAL=env:OPENROUTER_API_KEY`; export the actual key separately.
+Use a distinct private state directory for each binding. The credential
+variable holds a source specifier, never a secret. The installed real launcher
+refuses missing configuration and never selects a mock. No tool grants are
+implicit. In-editor provider selection, login and model switching still require
+the FBP ACP capability contracts; this launch configuration is not that UI.

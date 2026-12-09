@@ -5,7 +5,7 @@
     # Retain the existing runtime until FBP restores the ACP package contract.
     phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
-    phenix-ai-fbp.url = "github:matthis-k/phenix-ai/52bd7fd064c2a74653d3a41c007e74b3ab57d7a0";
+    phenix-ai-fbp.url = "github:matthis-k/phenix-ai/47151c718343d00e3dfc626d0ad2b18820f3fd9d";
     nixpkgs.follows = "phenix-ai/nixpkgs";
   };
 
@@ -53,6 +53,7 @@
               mkdir -p "$out/share/phenix-ai.nvim"
               install -Dm644 ${source}/tests/p1_live_prompt.lua "$out/share/phenix-ai.nvim/p1_live_prompt.lua"
               install -Dm644 ${source}/tests/fbp_review_product.lua "$out/share/phenix-ai.nvim/fbp_review_product.lua"
+              install -Dm644 ${source}/tests/fbp_live_product.lua "$out/share/phenix-ai.nvim/fbp_live_product.lua"
               printf '%s\n' ${pkgs.lib.escapeShellArg runtimeRev} \
                 > "$out/share/phenix-ai.nvim/phenix-ai-revision"
             '';
@@ -67,10 +68,37 @@
               umask 077
               root="''${PHENIX_FBP_REVIEW_STATE:-''${XDG_STATE_HOME:-$HOME/.local/state}/phenix/fbp-review}"
               mkdir -p -- "$root"
-              exec ${phenix-ai-fbp.packages.${system}.phenix-agent}/bin/phenix-agent acp-fake local "$root"
+              exec ${phenix-ai-fbp.packages.${system}.phenix-agent}/bin/phenix-agent run \
+                --frontend acp --profile local --provider fake --session-root "$root"
             '';
           };
           fbpPlugin = mkPlugin "phenix-ai.nvim-fbp-review" fbpLauncher "phenix-fbp-review-acp"
+            (phenix-ai-fbp.rev or "dirty");
+          # Explicit host configuration; the editor forwards ACP and does not
+          # own provider auth, protocol selection or resource grants.
+          fbpRealLauncher = pkgs.writeShellApplication {
+            name = "phenix-fbp-acp";
+            text = ''
+              umask 077
+              : "''${PHENIX_FBP_PROVIDER:?select a real provider}"
+              : "''${PHENIX_FBP_CONNECTION:?select a provider connection}"
+              : "''${PHENIX_FBP_PROTOCOL:?select a model protocol}"
+              : "''${PHENIX_FBP_MODEL:?select a model}"
+              : "''${PHENIX_FBP_CREDENTIAL:?select a credential source, not a secret}"
+              : "''${PHENIX_FBP_STATE:?select a private session root for this binding}"
+              if [ "$PHENIX_FBP_PROVIDER" = fake ]; then
+                echo "Use the separate FBP review package for fake inference." >&2
+                exit 2
+              fi
+              mkdir -p -- "$PHENIX_FBP_STATE"
+              exec ${phenix-ai-fbp.packages.${system}.phenix-agent}/bin/phenix-agent run \
+                --frontend acp --profile local \
+                --provider "$PHENIX_FBP_PROVIDER" --connection "$PHENIX_FBP_CONNECTION" \
+                --protocol "$PHENIX_FBP_PROTOCOL" --model "$PHENIX_FBP_MODEL" \
+                --credential "$PHENIX_FBP_CREDENTIAL" --session-root "$PHENIX_FBP_STATE"
+            '';
+          };
+          fbpRealPlugin = mkPlugin "phenix-ai.nvim-fbp" fbpRealLauncher "phenix-fbp-acp"
             (phenix-ai-fbp.rev or "dirty");
           p1Plugin = mkP1Plugin "phenix-ai.nvim-basic" basicAcp "phenix-basic-acp";
           managedPlugin = mkP1Plugin "phenix-ai.nvim-managed"
@@ -106,6 +134,7 @@
         }
         // pkgs.lib.optionalAttrs (hasFbp system) {
           phenix-ai-nvim-fbp-review = fbpPlugin;
+          phenix-ai-nvim-fbp = fbpRealPlugin;
         }
         // pkgs.lib.optionalAttrs hasManaged {
           phenix-ai-nvim-managed = managedPlugin;
@@ -354,6 +383,21 @@
             '';
         }
         // pkgs.lib.optionalAttrs (hasFbp system) {
+          fbp-real-launcher = pkgs.runCommand "phenix-ai-nvim-fbp-real-launcher" { } ''
+            plugin="${self.packages.${system}.phenix-ai-nvim-fbp}"
+            test "$(cat "$plugin/share/phenix-ai.nvim/phenix-ai-revision")" = ${pkgs.lib.escapeShellArg (phenix-ai-fbp.rev or "dirty")}
+            launcher="$(sed -n 's/.*command = "\(.*\/bin\/phenix-fbp-acp\)".*/\1/p' "$plugin/lua/phenix_nvim/config.lua")"
+            test -x "$launcher"
+            # Without explicit configuration the real launcher must refuse,
+            # rather than silently start a fixture or read a default key.
+            if env -i PATH="$PATH" "$launcher" </dev/null >"$TMPDIR/output" 2>"$TMPDIR/error"; then
+              echo "unconfigured real launcher unexpectedly succeeded" >&2
+              exit 1
+            fi
+            grep -F 'select a real provider' "$TMPDIR/error"
+            test ! -s "$TMPDIR/output"
+            touch "$out"
+          '';
           fbp-review-product = pkgs.runCommand "phenix-ai-nvim-fbp-review-product"
             { nativeBuildInputs = [ pkgs.neovim ]; }
             ''

@@ -1,0 +1,50 @@
+name: FBP real candidate
+on:
+  pull_request:
+    paths:
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'tests/fbp*.lua'
+      - '.github/workflows/fbp-candidate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fbp-candidate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lock-and-accept:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@a49548c11d9846ad46ecc0115273879b045f001c
+      - name: Resolve exact FBP runtime lock
+        run: |
+          nix flake lock
+          printf 'FBP_LOCK_JSON=%s\n' "$(jq -c . flake.lock)"
+      - name: Verify installed mock journey and fail-closed real launcher
+        run: |
+          nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-review-product'
+          nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-real-launcher'
+      - name: Live real ACP editor journey
+        run: |
+          nix build --no-update-lock-file '.#phenix-ai-nvim-fbp'
+          root="$(mktemp -d)"
+          export PHENIX_FBP_PROVIDER=ovhcloud-anonymous
+          export PHENIX_FBP_CONNECTION=api
+          export PHENIX_FBP_PROTOCOL=chat-completions
+          export PHENIX_FBP_MODEL=Olala-v1.0-mini-7A1B
+          export PHENIX_FBP_CREDENTIAL=anonymous
+          export PHENIX_FBP_STATE="$root/sessions"
+          export HOME="$root/home" XDG_STATE_HOME="$root/state"
+          mkdir -p "$HOME" "$XDG_STATE_HOME"
+          nix shell --inputs-from . nixpkgs#neovim -c nvim --headless -u NONE \
+            --cmd "set rtp^=$PWD/result" --cmd "runtime plugin/phenix.lua" \
+            -l result/share/phenix-ai.nvim/fbp_live_product.lua

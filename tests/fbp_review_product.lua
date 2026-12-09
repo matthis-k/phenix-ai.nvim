@@ -12,7 +12,8 @@ local config = require("phenix_nvim.config")
 local expected_argv, state_root
 if vim.env.PHENIX_FBP_TEST_BIN then
   state_root = assert(vim.env.PHENIX_FBP_REVIEW_STATE)
-  expected_argv = { vim.env.PHENIX_FBP_TEST_BIN, "acp-fake", "local", state_root }
+  expected_argv = { vim.env.PHENIX_FBP_TEST_BIN, "run", "--frontend", "acp",
+    "--profile", "local", "--provider", "fake", "--session-root", state_root }
   frontend.setup({ command = expected_argv[1], args = vim.list_slice(expected_argv, 2) })
 else
   -- Do not call setup here: installed :Phenix must honor its packaged
