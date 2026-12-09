@@ -16,9 +16,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lock-and-accept:
+  resolve-lock:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
         with:
@@ -29,6 +29,17 @@ jobs:
         run: |
           nix flake lock
           printf 'FBP_LOCK_JSON=%s\n' "$(jq -c . flake.lock)"
+  installed:
+    needs: resolve-lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@a49548c11d9846ad46ecc0115273879b045f001c
+      - run: nix flake lock
       - name: Verify installed mock journey and fail-closed real launcher
         run: |
           nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-review-product'
