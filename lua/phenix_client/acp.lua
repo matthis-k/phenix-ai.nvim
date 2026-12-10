@@ -322,7 +322,9 @@ function Backend:start(callback)
         cancel = true,
       },
       -- Runtime control operations are not yet published by the P1 ACP host.
-      management = { models = false, model_selection = false },
+      management = { models = false, model_selection = false,
+        managed_session_selection = type(caps._meta) == "table"
+          and caps._meta["io.github.matthis-k.phenix-ai/modelSelection"] == true },
     }
     self.state = "ready"
     local waiting = self.waiting
@@ -854,7 +856,18 @@ function Backend:call(op, args, callback)
       finish(callback, { selected = updated.selected }, nil)
     end)
   elseif op == "sessions.new" then
-    self:_request("session/new", { cwd = self.cwd, mcpServers = {} },
+    local params = { cwd = self.cwd, mcpServers = {} }
+    if args.selection ~= nil then
+      if self.features.management.managed_session_selection ~= true then
+        finish(callback, nil, error_value("Managed model selection is not granted", "denied"))
+        return
+      end
+      params._meta = { ["io.github.matthis-k.phenix-ai/modelSelection"] = args.selection }
+    elseif self.features.management.managed_session_selection == true then
+      finish(callback, nil, error_value("Select an account and model first", "invalid_input"))
+      return
+    end
+    self:_request("session/new", params,
       function(value, err)
         if value and type(value.sessionId) == "string" then
           self:_catalog(value.sessionId, value.configOptions)

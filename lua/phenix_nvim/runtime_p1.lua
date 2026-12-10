@@ -193,7 +193,7 @@ function M.new_session(callback)
   local revision = state.active_revision
   connected(function(client, err)
     if err then if callback then callback(nil, err) end; return end
-    client:new_session(function(result, problem)
+    local function settled(result, problem)
       if retired_reply(client, callback) then return end
       if not problem and result then
         if revision == state.active_revision then state.active = result.session_id end
@@ -201,7 +201,24 @@ function M.new_session(callback)
         emit("status", M.status())
       end
       if callback then callback(result, problem) end
-    end)
+    end
+    local capabilities = client:capabilities() or {}
+    if (capabilities.management or {}).managed_session_selection == true then
+      require("phenix_nvim.managed_selection").choose(
+        client, M.list_authentication_methods, auth_ui.select,
+        function(selection, problem)
+          if retired_reply(client, callback) then return end
+          if revision ~= state.active_revision then
+            settled(nil, { kind = "superseded", message = "A newer session selection replaced this one" })
+          elseif problem then
+            settled(nil, problem)
+          else
+            client:new_selected_session(selection, settled)
+          end
+        end)
+    else
+      client:new_session(settled)
+    end
   end)
 end
 

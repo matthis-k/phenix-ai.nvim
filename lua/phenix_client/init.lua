@@ -312,6 +312,11 @@ function Client:new_session(callback)
   self:_call("new_session", {}, callback)
 end
 
+function Client:new_selected_session(selection, callback)
+  assert(type(selection) == "table")
+  self:_call("new_session", { selection = vim.deepcopy(selection) }, callback)
+end
+
 function Client:load_session(id, callback)
   assert(type(id) == "string" and id ~= "")
   self:_call("load_session", { session_id = id }, callback)
