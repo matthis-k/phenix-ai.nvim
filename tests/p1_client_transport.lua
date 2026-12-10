@@ -32,6 +32,7 @@ sdk:start(function(value, err)
 end)
 assert(sent[1].method == "initialize")
 assert(sent[1].params.protocolVersion == 1)
+assert(sent[1].params.clientCapabilities._meta["io.github.matthis-k.phenix-ai/liveUserMessage"] == true)
 receive({ jsonrpc = "2.0", id = sent[1].id,
   result = { protocolVersion = 1, agentCapabilities = { loadSession = true } } })
 assert(ready and ready.session_operations.new and ready.session_operations.load)

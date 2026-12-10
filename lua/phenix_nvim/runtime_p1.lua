@@ -2,15 +2,14 @@
 -- State is a projection of ACP journal updates, never an agent state store.
 local Client = require("phenix_client")
 local ACP = require("phenix_client.acp")
+local Config = require("phenix_nvim.config")
 local Transcript = require("phenix_client.transcript")
 local auth_ui = require("phenix_nvim.ui.auth")
 
 local M = {}
 local state = {
-  enabled = false,
   connection = "disconnected",
   client = nil,
-  config = {},
   error = nil,
   active = nil,
   known = {},
@@ -73,12 +72,17 @@ local function connected(callback)
   end
 end
 
+local function resolved_config()
+  -- Packaged commands are usable before explicit frontend setup. Use the
+  -- same installed defaults as setup rather than an independent PATH fallback.
+  return state.config or Config.get()
+end
+
 function M.active()
-  return state.enabled
+  return resolved_config().backend == "p1"
 end
 
 function M.configure(config)
-  state.enabled = config.backend == "p1"
   state.config = config
 end
 
@@ -106,9 +110,9 @@ function M.connect(callback)
   state.connection = "connecting"
   state.error = nil
   emit("status", M.status())
-  local config = state.config
+  local config = resolved_config()
   local client = Client.new(ACP.new({
-    command = config.command or "phenix-basic-acp",
+    command = config.command,
     args = config.args or {},
     cwd = vim.fn.getcwd(),
   }))

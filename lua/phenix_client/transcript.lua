@@ -51,6 +51,11 @@ function Adapter:apply(event)
   if kind == "user_message_chunk" and type(update.content) == "table" then
     if type(update.messageId) == "string" then
       state.current_run = update.messageId:gsub(":user$", "")
+    else
+      -- Standard ACP chunks need not carry a vendor messageId.
+      -- Use the accepted user update as the local projection boundary,
+      -- including during replay when there is no prompt callback.
+      state.current_run = "acp-turn:" .. (state.projection.through_sequence + 1)
     end
     converted = {
       kind = "message",
