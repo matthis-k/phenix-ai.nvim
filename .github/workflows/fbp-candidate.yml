@@ -44,6 +44,7 @@ jobs:
         run: |
           nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-review-product'
           nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-real-launcher'
+          nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-managed-product'
       - name: Live real ACP editor journey
         run: |
           nix build --no-update-lock-file '.#phenix-ai-nvim-fbp'

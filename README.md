@@ -140,3 +140,16 @@ variable holds a source specifier, never a secret. The installed real launcher
 refuses missing configuration and never selects a mock. No tool grants are
 implicit. In-editor provider selection, login and model switching still require
 the FBP ACP capability contracts; this launch configuration is not that UI.
+
+
+### Managed FBP authentication (candidate)
+
+The `phenix-ai-nvim-fbp-managed` package launches the native managed host
+without any provider/model/credential environment variables. It provisions
+a stable Personal OpenRouter account under the normal XDG state directory.
+Use `:Phenix auth` to enter a key. The host verifies it before saving to
+Secret Service; a running, unlocked desktop Secret Service is required.
+Start a new conversation and submit a prompt to choose the authenticated
+account and a model. No implicit routing or fallback is provided. Existing
+conversations cannot yet be resumed in this managed composition; OAuth,
+additional provider verifiers and dynamic account registration are pending.

@@ -5,7 +5,7 @@
     # Retain the existing runtime until FBP restores the ACP package contract.
     phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
-    phenix-ai-fbp.url = "github:matthis-k/phenix-ai/d2d5ea9e65b29b7277481d2b6bcaf9daa9a1d57a";
+    phenix-ai-fbp.url = "github:matthis-k/phenix-ai/d49a5ec743a30b4404f9843b0649b2c7881a151d";
     nixpkgs.follows = "phenix-ai/nixpkgs";
   };
 
@@ -100,6 +100,21 @@
           };
           fbpRealPlugin = mkPlugin "phenix-ai.nvim-fbp" fbpRealLauncher "phenix-fbp-acp"
             (phenix-ai-fbp.rev or "dirty");
+          # The installed launcher grants one exact verified-key provider
+          # connection. UUID provisioning and secret storage remain native.
+          fbpManagedLauncher = pkgs.writeShellApplication {
+            name = "phenix-fbp-managed-acp";
+            text = ''
+              umask 077
+              root="''${XDG_STATE_HOME:-$HOME/.local/state}/phenix/fbp-managed"
+              mkdir -p -- "$root"
+              exec ${phenix-ai-fbp.packages.${system}.phenix-agent}/bin/phenix-agent run \
+                --frontend acp --profile managed --credential-store keyring \
+                --grant-provider openrouter/api --session-root "$root"
+            '';
+          };
+          fbpManagedPlugin = mkPlugin "phenix-ai.nvim-fbp-managed" fbpManagedLauncher
+            "phenix-fbp-managed-acp" (phenix-ai-fbp.rev or "dirty");
           p1Plugin = mkP1Plugin "phenix-ai.nvim-basic" basicAcp "phenix-basic-acp";
           managedPlugin = mkP1Plugin "phenix-ai.nvim-managed"
             phenix-ai.packages.${system}.phenix-basic-managed-acp
@@ -135,6 +150,7 @@
         // pkgs.lib.optionalAttrs (hasFbp system) {
           phenix-ai-nvim-fbp-review = fbpPlugin;
           phenix-ai-nvim-fbp = fbpRealPlugin;
+          phenix-ai-nvim-fbp-managed = fbpManagedPlugin;
         }
         // pkgs.lib.optionalAttrs hasManaged {
           phenix-ai-nvim-managed = managedPlugin;
@@ -398,6 +414,22 @@
             test ! -s "$TMPDIR/output"
             touch "$out"
           '';
+          fbp-managed-product = pkgs.runCommand "phenix-ai-nvim-fbp-managed-product"
+            { nativeBuildInputs = [ pkgs.neovim ]; }
+            ''
+              export HOME="$TMPDIR/home"
+              export XDG_STATE_HOME="$TMPDIR/state"
+              export XDG_CACHE_HOME="$TMPDIR/cache"
+              export XDG_CONFIG_HOME="$TMPDIR/config"
+              mkdir -p "$HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME"
+              unset OPENROUTER_API_KEY PHENIX_FBP_PROVIDER PHENIX_FBP_CONNECTION PHENIX_FBP_PROTOCOL PHENIX_FBP_MODEL PHENIX_FBP_CREDENTIAL PHENIX_FBP_STATE
+              plugin="${self.packages.${system}.phenix-ai-nvim-fbp-managed}"
+              test "$(cat "$plugin/share/phenix-ai.nvim/phenix-ai-revision")" = ${pkgs.lib.escapeShellArg (phenix-ai-fbp.rev or "dirty")}
+              nvim --headless -u NONE --cmd "set rtp^=$plugin" \
+                --cmd "runtime plugin/phenix.lua" \
+                -l ${source}/tests/fbp_managed_product.lua
+              touch "$out"
+            '';
           fbp-review-product = pkgs.runCommand "phenix-ai-nvim-fbp-review-product"
             { nativeBuildInputs = [ pkgs.neovim ]; }
             ''
