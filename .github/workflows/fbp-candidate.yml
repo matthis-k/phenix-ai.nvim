@@ -57,6 +57,30 @@ jobs:
           export PHENIX_FBP_STATE="$root/sessions"
           export HOME="$root/home" XDG_STATE_HOME="$root/state"
           mkdir -p "$HOME" "$XDG_STATE_HOME"
+          status=0
           nix shell --inputs-from . nixpkgs#neovim -c nvim --headless -u NONE \
             --cmd "set rtp^=$PWD/result" --cmd "runtime plugin/phenix.lua" \
-            -l result/share/phenix-ai.nvim/fbp_live_product.lua
+            -l result/share/phenix-ai.nvim/fbp_live_product.lua || status=$?
+          if [ "$status" = 75 ]; then
+            echo "::warning::Configured provider unavailable. No live pass recorded."
+          else
+            exit "$status"
+          fi
+      - name: Live managed chat and restart without provider variables
+        run: |
+          nix build --no-update-lock-file --out-link managed '.#phenix-ai-nvim-fbp-managed'
+          root="$(mktemp -d)"
+          export HOME="$root/home" XDG_STATE_HOME="$root/state"
+          mkdir -p "$HOME" "$XDG_STATE_HOME"
+          status=0
+          nix shell --inputs-from . nixpkgs#neovim -c nvim --headless -u NONE \
+            --cmd "set rtp^=$PWD/managed" --cmd "runtime plugin/phenix.lua" \
+            -l managed/share/phenix-ai.nvim/fbp_managed_live.lua || status=$?
+          if [ "$status" = 75 ]; then
+            echo "::warning::Managed provider unavailable. No live pass recorded."
+            echo "Inconclusive. Managed provider unavailable." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$status" = 0 ]; then
+            echo "Passed. Managed chat and replay produced identical assistant text." >> "$GITHUB_STEP_SUMMARY"
+          else
+            exit "$status"
+          fi

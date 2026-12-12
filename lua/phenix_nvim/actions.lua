@@ -153,7 +153,7 @@ local function submit(pending)
       return
     end
     if error ~= nil then
-      util.notify(vim.inspect(error), vim.log.levels.ERROR)
+      util.notify(error.message or vim.inspect(error), vim.log.levels.ERROR)
       return
     end
     if compose_snapshot(pending.document) == pending.revision then
@@ -217,7 +217,9 @@ function M.send(options)
     end
     if create_error ~= nil then
       submissions[document] = nil
-      util.notify(vim.inspect(create_error), vim.log.levels.ERROR)
+      if create_error.kind ~= "cancelled" then
+        util.notify(create_error.message or vim.inspect(create_error), vim.log.levels.ERROR)
+      end
       return
     end
     local session_id = created and (created.session_id or created.id)

@@ -92,7 +92,7 @@ function M.select(items, opts, callback)
   end
   lines[#lines + 1] = ""
   lines[#lines + 1] = " j/k move   Enter select   q/Esc cancel"
-  local buffer, win, close = create_surface("Phenix auth", lines, width + 5)
+  local buffer, win, close = create_surface(opts.title or "Phenix auth", lines, width + 5)
   vim.wo[win].cursorline = true
   local settled = false
   local function finish(index)

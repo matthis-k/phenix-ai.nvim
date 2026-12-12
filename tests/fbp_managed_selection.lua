@@ -41,3 +41,30 @@ picker.choose(client, function(callback) callback({methods = {}}) end,
 picker.choose(client, methods, function(_, _, callback) callback(nil) end,
   function(value, problem) assert(not value and problem.kind == "cancelled") end)
 print("Managed account/model picker passes")
+
+local anonymous = {{
+  anonymous = true, provider_id = "remote", connection_id = "api",
+  protocol_id = "chat-completions", model_id = "test/model",
+}}
+function client:credential_capabilities(cb)
+  cb({ profiles = {{ provider_id = "openrouter" }} })
+end
+local function no_key() error("anonymous choice must not inspect credentials") end
+for _, action in ipairs({ "cancel", "forged", "select", "account" }) do
+  local called = 0
+  picker.choose(client, action == "account" and methods or no_key, function(items, opts, cb)
+    if opts.title ~= "Phenix chat" then cb(items[1]); return end
+    assert(#items == 2 and opts.format_item(items[1]):find("remote", 1, true))
+    if action == "cancel" then cb(nil)
+    elseif action == "forged" then cb(vim.deepcopy(items[1]))
+    elseif action == "account" then cb(items[2])
+    else cb(items[1]) end
+  end, function(value, failure)
+    called = called + 1
+    if action == "select" then assert(not failure and vim.deep_equal(value, anonymous[1]))
+    elseif action == "account" then assert(not failure and value.profile_id == "one")
+    elseif action == "cancel" then assert(not value and failure.kind == "cancelled")
+    else assert(not value and failure.kind == "denied") end
+  end, anonymous)
+  assert(called == 1)
+end

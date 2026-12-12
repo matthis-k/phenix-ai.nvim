@@ -7,7 +7,7 @@ local function problem(kind, message)
   return { kind = kind, message = message }
 end
 
-function M.choose(client, list_methods, select, callback)
+local function choose_account(client, list_methods, select, callback)
   list_methods(function(result, err)
     if err then callback(nil, err); return end
     local accounts, seen = {}, {}
@@ -100,6 +100,43 @@ function M.choose(client, list_methods, select, callback)
         end)
       end
       page(nil)
+    end)
+  end)
+end
+
+-- Selecting an anonymous offer never reads a key or probes a keyed
+-- provider. Cancelling either route must leave the submitted draft intact.
+function M.choose(client, list_methods, select, callback, anonymous)
+  if not anonymous or #anonymous == 0 then
+    choose_account(client, list_methods, select, callback)
+    return
+  end
+  client:credential_capabilities(function(grants, err)
+    if err then callback(nil, err); return end
+    local accounts, choices = {}, vim.deepcopy(anonymous)
+    if type(grants.profiles) == "table" and #grants.profiles > 0 then
+      choices[#choices + 1] = accounts
+    end
+    select(choices, {
+      title = "Phenix chat",
+      prompt = "Choose where to send this conversation",
+      format_item = function(item)
+        if item == accounts then return "Choose a verified account  (:Phenix auth to add a key)" end
+        return item.provider_id .. " / " .. item.model_id .. "  (remote, no key)"
+      end,
+    }, function(choice)
+      if not choice then callback(nil, problem("cancelled", "Provider selection cancelled")); return end
+      for index, offered in ipairs(choices) do
+        if choice == offered then
+          if choice == accounts then
+            choose_account(client, list_methods, select, callback)
+          else
+            callback(vim.deepcopy(anonymous[index]), nil)
+          end
+          return
+        end
+      end
+      callback(nil, problem("denied", "Provider was not offered"))
     end)
   end)
 end

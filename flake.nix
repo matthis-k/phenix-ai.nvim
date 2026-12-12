@@ -5,7 +5,7 @@
     # Retain the existing runtime until FBP restores the ACP package contract.
     phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
-    phenix-ai-fbp.url = "github:matthis-k/phenix-ai/d49a5ec743a30b4404f9843b0649b2c7881a151d";
+    phenix-ai-fbp.url = "github:matthis-k/phenix-ai/cc088d75540ca31b41f0fc03863e1368d0970621";
     nixpkgs.follows = "phenix-ai/nixpkgs";
   };
 
@@ -53,6 +53,7 @@
               mkdir -p "$out/share/phenix-ai.nvim"
               install -Dm644 ${source}/tests/p1_live_prompt.lua "$out/share/phenix-ai.nvim/p1_live_prompt.lua"
               install -Dm644 ${source}/tests/fbp_review_product.lua "$out/share/phenix-ai.nvim/fbp_review_product.lua"
+              install -Dm644 ${source}/tests/fbp_managed_live.lua "$out/share/phenix-ai.nvim/fbp_managed_live.lua"
               install -Dm644 ${source}/tests/fbp_live_product.lua "$out/share/phenix-ai.nvim/fbp_live_product.lua"
               printf '%s\n' ${pkgs.lib.escapeShellArg runtimeRev} \
                 > "$out/share/phenix-ai.nvim/phenix-ai-revision"
@@ -100,8 +101,8 @@
           };
           fbpRealPlugin = mkPlugin "phenix-ai.nvim-fbp" fbpRealLauncher "phenix-fbp-acp"
             (phenix-ai-fbp.rev or "dirty");
-          # The installed launcher grants one exact verified-key provider
-          # connection. UUID provisioning and secret storage remain native.
+          # Each route requires explicit selection. Only OpenRouter uses
+          # the keyring. Neither route receives workspace or tool grants.
           fbpManagedLauncher = pkgs.writeShellApplication {
             name = "phenix-fbp-managed-acp";
             text = ''
@@ -110,7 +111,9 @@
               mkdir -p -- "$root"
               exec ${phenix-ai-fbp.packages.${system}.phenix-agent}/bin/phenix-agent run \
                 --frontend acp --profile managed --credential-store keyring \
-                --grant-provider openrouter/api --session-root "$root"
+                --grant-provider openrouter/api --session-root "$root" \
+                --grant-anonymous-model ovhcloud-anonymous/api/chat-completions/Olala-v1.0-mini-7A1B \
+                --provider-timeout-seconds 120
             '';
           };
           fbpManagedPlugin = mkPlugin "phenix-ai.nvim-fbp-managed" fbpManagedLauncher

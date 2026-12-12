@@ -215,7 +215,7 @@ function M.new_session(callback)
           else
             client:new_selected_session(selection, settled)
           end
-        end)
+        end, capabilities.management.anonymous_models)
     else
       client:new_session(settled)
     end
@@ -272,14 +272,43 @@ function M.activate_session(session_id, callback)
 end
 
 function M.list_sessions(callback)
-  -- ACP v1 cannot enumerate persisted sessions. This list is restricted to
-  -- IDs returned by Phenix during this connection, not a persistence query.
-  local sessions = {}
-  for id in pairs(state.known) do
-    sessions[#sessions + 1] = { session_id = id, title = id }
-  end
-  table.sort(sessions, function(a, b) return a.session_id < b.session_id end)
-  if callback then callback({ sessions = sessions, partial = true }, nil) end
+  connected(function(client, err)
+    if err then callback(nil, err); return end
+    local capabilities = client:capabilities() or {}
+    local sessions = {}
+    if (capabilities.session_operations or {}).list ~= true then
+      -- Older hosts only expose IDs seen on this connection.
+      for id in pairs(state.known) do
+        sessions[#sessions + 1] = { session_id = id, title = id }
+      end
+      table.sort(sessions, function(a, b) return a.session_id < b.session_id end)
+      callback({ sessions = sessions, partial = true }, nil)
+      return
+    end
+    local cursors, ids = {}, {}
+    local function page(cursor)
+      client:list_sessions(cursor, function(value, failure)
+        if retired_reply(client, callback) then return end
+        if failure then callback(nil, failure); return end
+        for _, item in ipairs(value.sessions) do
+          if ids[item.session_id] then
+            callback(nil, { kind = "protocol", message = "Repeated session ID" }); return
+          end
+          ids[item.session_id] = true
+          sessions[#sessions + 1] = item
+        end
+        if not value.next_cursor then
+          callback({ sessions = sessions, partial = false }, nil)
+        elseif cursors[value.next_cursor] then
+          callback(nil, { kind = "protocol", message = "Repeated session cursor" })
+        else
+          cursors[value.next_cursor] = true
+          page(value.next_cursor)
+        end
+      end)
+    end
+    page(nil)
+  end)
 end
 
 function M.close_session(_, callback)

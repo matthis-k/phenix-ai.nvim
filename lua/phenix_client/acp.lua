@@ -238,7 +238,9 @@ function Backend:_response(frame)
         AuthenticationRequired = "The selected account is not authenticated; use :Phenix auth",
         RemoteRevocationUnconfirmed = "Credentials removed locally; remote sign-out could not be confirmed",
       }
-      if frame.error.code == -32602 and provider_code ~= nil then
+      if frame.error.code == -32603 and provider_code == "Unavailable" then
+        message = "Provider unavailable, rate limited or timed out. Your prompt is still in the compose buffer."
+      elseif frame.error.code == -32602 and provider_code ~= nil then
         message = safe_provider_messages[provider_code]
       elseif frame.error.code == -32602 and message == "Invalid params" then
         message = "Phenix rejected the request parameters; verify the selected runtime preset and retry"
@@ -314,17 +316,36 @@ function Backend:start(callback)
       return
     end
     local caps = value.agentCapabilities or {}
+    local meta = type(caps._meta) == "table" and caps._meta or {}
+    local managed = meta["io.github.matthis-k.phenix-ai/modelSelection"] == true
+    local anonymous = managed and meta["io.github.matthis-k.phenix-ai/anonymousModels"] or {}
+    if type(anonymous) ~= "table" or not vim.islist(anonymous) then
+      self:_fail(error_value("Invalid anonymous model offers", "protocol"))
+      return
+    end
+    for _, offer in ipairs(anonymous) do
+      if type(offer) ~= "table" or offer.anonymous ~= true or vim.tbl_count(offer) ~= 5 then
+        self:_fail(error_value("Invalid anonymous model offer", "protocol"))
+        return
+      end
+      for _, key in ipairs({ "provider_id", "connection_id", "protocol_id", "model_id" }) do
+        if type(offer[key]) ~= "string" or offer[key] == "" or offer[key]:find("[%c%s]") then
+          self:_fail(error_value("Invalid anonymous model identity", "protocol"))
+          return
+        end
+      end
+    end
     self.features = {
       session_operations = {
         new = true,
+        list = type(caps.sessionCapabilities) == "table" and type(caps.sessionCapabilities.list) == "table",
         load = caps.loadSession == true,
         send = true,
         cancel = true,
       },
       -- Runtime control operations are not yet published by the P1 ACP host.
       management = { models = false, model_selection = false,
-        managed_session_selection = type(caps._meta) == "table"
-          and caps._meta["io.github.matthis-k.phenix-ai/modelSelection"] == true },
+        managed_session_selection = managed, anonymous_models = vim.deepcopy(anonymous) },
     }
     self.state = "ready"
     local waiting = self.waiting
@@ -690,7 +711,9 @@ function Backend:call(op, args, callback)
       -- only OAuth sign-out. Neither import nor revoke can be inferred from
       -- membership in a provider's declared catalog.
       local accounts = value.profiles ~= nil and value.profiles or { value }
-      if type(accounts) ~= "table" or #accounts == 0 or #accounts > 64 then
+      if type(accounts) ~= "table" or #accounts > 64
+        or (#accounts == 0 and #(self.features.management.anonymous_models or {}) == 0)
+      then
         finish(callback, nil, error_value("Invalid credential capability", "protocol"))
         return
       end
@@ -773,7 +796,9 @@ function Backend:call(op, args, callback)
           -- prose. Even a malformed error.message may echo the submitted key.
           finish(callback, nil, {
             kind = err.kind, code = err.code, provider_code = err.provider_code,
-            message = "Phenix credential operation rejected",
+            message = err.provider_code == "AuthenticationRequired" and "Provider rejected the key. Check it in :Phenix auth."
+              or err.provider_code == "Unavailable" and "Check the provider connection and unlock your desktop keyring."
+              or "Phenix credential operation rejected",
           })
         end
         return
@@ -874,6 +899,28 @@ function Backend:call(op, args, callback)
         end
         finish(callback, value and { session_id = value.sessionId } or nil, err)
       end)
+  elseif op == "sessions.list" then
+    self:_request("session/list", { cwd = self.cwd, cursor = args.cursor }, function(value, err)
+      if err then finish(callback, nil, err); return end
+      if type(value) ~= "table" or type(value.sessions) ~= "table" or not vim.islist(value.sessions)
+        or (not nullish(value.nextCursor) and (type(value.nextCursor) ~= "string" or value.nextCursor == ""))
+      then
+        finish(callback, nil, error_value("Invalid session list", "protocol")); return
+      end
+      local sessions = {}
+      for _, item in ipairs(value.sessions) do
+        if type(item) ~= "table" or type(item.sessionId) ~= "string" or item.sessionId == ""
+          or item.sessionId:find("[%c]") or item.cwd ~= self.cwd
+          or (not nullish(item.title) and (type(item.title) ~= "string" or item.title:find("[%c]")))
+        then
+          finish(callback, nil, error_value("Invalid session metadata", "protocol")); return
+        end
+        sessions[#sessions + 1] = {
+          session_id = item.sessionId, title = not nullish(item.title) and item.title or item.sessionId,
+        }
+      end
+      finish(callback, { sessions = sessions, next_cursor = not nullish(value.nextCursor) and value.nextCursor or nil }, nil)
+    end)
   elseif op == "sessions.load" then
     self:_request("session/load", {
       cwd = self.cwd, sessionId = args.session_id, mcpServers = {},

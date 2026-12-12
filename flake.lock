@@ -57,17 +57,17 @@
         "phenix-flake-ci": "phenix-flake-ci"
       },
       "locked": {
-        "lastModified": 1796905108,
-        "narHash": "sha256-01f2ELgNCGtTiy7wOQTHGUfpaJNeLOqQueNnO6RypwA=",
+        "lastModified": 1797052749,
+        "narHash": "sha256-CLy+Khec7D8QrdNdrGm7IZhAT6XdiTLPQqm4ONqN3ZY=",
         "owner": "matthis-k",
         "repo": "phenix-ai",
-        "rev": "d49a5ec743a30b4404f9843b0649b2c7881a151d",
+        "rev": "cc088d75540ca31b41f0fc03863e1368d0970621",
         "type": "github"
       },
       "original": {
         "owner": "matthis-k",
         "repo": "phenix-ai",
-        "rev": "d49a5ec743a30b4404f9843b0649b2c7881a151d",
+        "rev": "cc088d75540ca31b41f0fc03863e1368d0970621",
         "type": "github"
       }
     },
