@@ -100,7 +100,9 @@ local function lines_for(view, node)
   end
   if node.kind == "diagnostic" then
     local prefix = node.severity and (string.upper(node.severity) .. " · ") or ""
-    return { prefix .. tostring(node.message or node.code or "diagnostic"), "" }
+    local lines = text_lines(prefix .. tostring(node.message or node.code or "diagnostic"))
+    table.insert(lines, "")
+    return lines
   end
   if node.kind == "review" then
     local review = node.review or {}

@@ -211,7 +211,8 @@ function M.apply(projection, update)
   elseif kind == "diagnostic" then
     local diagnostic = change.diagnostic or {}
     changed = upsert(projection, {
-      id = diagnostic_id(projection, update.sequence),
+      id = change.replaces_echo and message_id(projection, change.replaces_echo)
+        or diagnostic_id(projection, update.sequence),
       kind = "diagnostic",
       severity = role_name(diagnostic.severity),
       code = diagnostic.code,

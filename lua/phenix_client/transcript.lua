@@ -38,6 +38,39 @@ function Adapter:_scope(session_id)
   return state
 end
 
+local function append(state, converted)
+  local projection = state.projection
+  local sequence = projection.through_sequence + 1
+  projection.through_sequence = sequence
+  projection.updates[#projection.updates + 1] = {
+    session_id = projection.session.session_id, sequence = sequence, update = converted,
+  }
+  return true
+end
+
+local function warning(message)
+  return { kind = "diagnostic", diagnostic = { severity = { kind = "warning" }, message = message } }
+end
+
+function Adapter:sequence(session_id)
+  local state = self.sessions[session_id]
+  return state and state.projection.through_sequence or 0
+end
+
+function Adapter:interrupt(session_id, before, message)
+  local state = self.sessions[session_id]
+  if not state or self:sequence(session_id) <= before then return false end
+  local notice = warning(message)
+  -- Replace a lone admission echo with the interruption notice. Preserve
+  -- partial output and tool updates when a turn had already made progress.
+  local first = state.projection.updates[before + 1].update
+  if self:sequence(session_id) == before + 1 and first.kind == "message"
+    and first.message.role.kind == "user" then
+    notice.replaces_echo = before + 1
+  end
+  return append(state, notice)
+end
+
 function Adapter:apply(event)
   if type(event) ~= "table" or event.type ~= "session.updated"
     or type(event.session_id) ~= "string" or event.session_id == ""
@@ -63,6 +96,9 @@ function Adapter:apply(event)
         content = { { kind = "text", text = text(update.content) } } },
     }
   elseif kind == "agent_message_chunk" and type(update.content) == "table" then
+    if type(update._meta) == "table" and update._meta["io.github.matthis-k.phenix-ai/recovery"] == true then
+      return append(state, warning(text(update.content)))
+    end
     local run = update.messageId or state.current_run or "acp"
     converted = { kind = "text_delta", execution_id = run,
       text = text(update.content) }
@@ -83,14 +119,7 @@ function Adapter:apply(event)
     }
   end
   if not converted then return false end
-  local projection = state.projection
-  local next_sequence = projection.through_sequence + 1
-  projection.through_sequence = next_sequence
-  projection.updates[#projection.updates + 1] = {
-    session_id = event.session_id, sequence = next_sequence,
-    update = converted,
-  }
-  return true
+  return append(state, converted)
 end
 
 function Adapter:session(session_id)

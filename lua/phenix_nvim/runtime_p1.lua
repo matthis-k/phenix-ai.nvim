@@ -360,8 +360,21 @@ function M.prompt(session_id, segments, callback)
   end
   connected(function(client, problem)
     if problem then if callback then callback(nil, problem) end; return end
+    local before = state.projection:sequence(session_id)
+    local revision = state.replay_revision[session_id]
     client:send_content(session_id, content, function(result, send_error)
       if retired_reply(client, callback) then return end
+      local notice
+      if send_error then
+        notice = send_error.provider_code == "Unavailable" and "Provider unavailable. Turn interrupted."
+          or "Turn failed."
+      elseif result and result.stop_reason == "cancelled" then
+        notice = "Turn cancelled."
+      end
+      if notice and state.replay_revision[session_id] == revision
+        and state.projection:interrupt(session_id, before, notice) then
+        emit("sessions", state.projection:session_state())
+      end
       if callback then callback(result, send_error) end
     end)
   end)

@@ -48,14 +48,17 @@ jobs:
       - name: Verify managed revocation with a disposable Secret Service
         run: |
           nix build --no-update-lock-file --out-link managed '.#phenix-ai-nvim-fbp-managed'
-          nix shell --inputs-from . nixpkgs#dbus nixpkgs#gnome-keyring nixpkgs#libsecret \
-            nixpkgs#neovim phenix-ai-fbp#phenix-agent -c dbus-run-session -- bash -euo pipefail <<'CHECK'
+          # Use the system D-Bus daemon with its matching configuration.
+          nix shell --inputs-from . nixpkgs#gnome-keyring nixpkgs#libsecret \
+            nixpkgs#neovim phenix-ai-fbp#phenix-agent -c /usr/bin/dbus-run-session \
+            --dbus-daemon=/usr/bin/dbus-daemon -- bash -euo pipefail <<'CHECK'
           unset GNOME_KEYRING_CONTROL
           export HOME="$(mktemp -d)"
           export XDG_RUNTIME_DIR="$HOME/run" XDG_STATE_HOME="$HOME/state"
           export XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache"
           mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
           printf %s disposable | gnome-keyring-daemon --unlock --components=secrets
+          gnome-keyring-daemon --start --components=secrets
           nvim --headless -u NONE --cmd "set rtp^=$PWD/managed" --cmd "runtime plugin/phenix.lua" \
             -l tests/fbp_managed_keyring.lua
           CHECK
