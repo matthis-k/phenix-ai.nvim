@@ -193,7 +193,7 @@ function M.new_session(callback)
   local revision = state.active_revision
   connected(function(client, err)
     if err then if callback then callback(nil, err) end; return end
-    client:new_session(function(result, problem)
+    local function settled(result, problem)
       if retired_reply(client, callback) then return end
       if not problem and result then
         if revision == state.active_revision then state.active = result.session_id end
@@ -201,7 +201,24 @@ function M.new_session(callback)
         emit("status", M.status())
       end
       if callback then callback(result, problem) end
-    end)
+    end
+    local capabilities = client:capabilities() or {}
+    if (capabilities.management or {}).managed_session_selection == true then
+      require("phenix_nvim.managed_selection").choose(
+        client, M.list_authentication_methods, auth_ui.select,
+        function(selection, problem)
+          if retired_reply(client, callback) then return end
+          if revision ~= state.active_revision then
+            settled(nil, { kind = "superseded", message = "A newer session selection replaced this one" })
+          elseif problem then
+            settled(nil, problem)
+          else
+            client:new_selected_session(selection, settled)
+          end
+        end, capabilities.management.anonymous_models)
+    else
+      client:new_session(settled)
+    end
   end)
 end
 
@@ -255,14 +272,43 @@ function M.activate_session(session_id, callback)
 end
 
 function M.list_sessions(callback)
-  -- ACP v1 cannot enumerate persisted sessions. This list is restricted to
-  -- IDs returned by Phenix during this connection, not a persistence query.
-  local sessions = {}
-  for id in pairs(state.known) do
-    sessions[#sessions + 1] = { session_id = id, title = id }
-  end
-  table.sort(sessions, function(a, b) return a.session_id < b.session_id end)
-  if callback then callback({ sessions = sessions, partial = true }, nil) end
+  connected(function(client, err)
+    if err then callback(nil, err); return end
+    local capabilities = client:capabilities() or {}
+    local sessions = {}
+    if (capabilities.session_operations or {}).list ~= true then
+      -- Older hosts only expose IDs seen on this connection.
+      for id in pairs(state.known) do
+        sessions[#sessions + 1] = { session_id = id, title = id }
+      end
+      table.sort(sessions, function(a, b) return a.session_id < b.session_id end)
+      callback({ sessions = sessions, partial = true }, nil)
+      return
+    end
+    local cursors, ids = {}, {}
+    local function page(cursor)
+      client:list_sessions(cursor, function(value, failure)
+        if retired_reply(client, callback) then return end
+        if failure then callback(nil, failure); return end
+        for _, item in ipairs(value.sessions) do
+          if ids[item.session_id] then
+            callback(nil, { kind = "protocol", message = "Repeated session ID" }); return
+          end
+          ids[item.session_id] = true
+          sessions[#sessions + 1] = item
+        end
+        if not value.next_cursor then
+          callback({ sessions = sessions, partial = false }, nil)
+        elseif cursors[value.next_cursor] then
+          callback(nil, { kind = "protocol", message = "Repeated session cursor" })
+        else
+          cursors[value.next_cursor] = true
+          page(value.next_cursor)
+        end
+      end)
+    end
+    page(nil)
+  end)
 end
 
 function M.close_session(_, callback)
@@ -314,8 +360,21 @@ function M.prompt(session_id, segments, callback)
   end
   connected(function(client, problem)
     if problem then if callback then callback(nil, problem) end; return end
+    local before = state.projection:sequence(session_id)
+    local revision = state.replay_revision[session_id]
     client:send_content(session_id, content, function(result, send_error)
       if retired_reply(client, callback) then return end
+      local notice
+      if send_error then
+        notice = send_error.provider_code == "Unavailable" and "Provider unavailable. Turn interrupted."
+          or "Turn failed."
+      elseif result and result.stop_reason == "cancelled" then
+        notice = "Turn cancelled."
+      end
+      if notice and state.replay_revision[session_id] == revision
+        and state.projection:interrupt(session_id, before, notice) then
+        emit("sessions", state.projection:session_state())
+      end
       if callback then callback(result, send_error) end
     end)
   end)

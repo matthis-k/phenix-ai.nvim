@@ -20,6 +20,7 @@ local operations = {
   list_models = { permission = { "management", "models" }, name = "models.list" },
   set_model = { permission = { "management", "model_selection" }, name = "models.select" },
   new_session = { permission = { "session_operations", "new" }, name = "sessions.new" },
+  list_sessions = { permission = { "session_operations", "list" }, name = "sessions.list" },
   load_session = { permission = { "session_operations", "load" }, name = "sessions.load" },
   send = { permission = { "session_operations", "send" }, name = "sessions.send" },
   cancel = { permission = { "session_operations", "cancel" }, name = "sessions.cancel" },
@@ -310,6 +311,15 @@ end
 
 function Client:new_session(callback)
   self:_call("new_session", {}, callback)
+end
+
+function Client:new_selected_session(selection, callback)
+  assert(type(selection) == "table")
+  self:_call("new_session", { selection = vim.deepcopy(selection) }, callback)
+end
+
+function Client:list_sessions(cursor, callback)
+  self:_call("list_sessions", { cursor = cursor }, callback)
 end
 
 function Client:load_session(id, callback)

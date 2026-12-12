@@ -2,6 +2,13 @@
 -- Never changes user mappings, uses the caller's current window as the
 -- return target and owns no credentials or provider authentication state.
 local M = {}
+local restoring
+
+-- Closing a native picker synchronously enters its original window.
+-- A sidebar must not treat that focus restoration as a new user choice.
+function M.restoring_focus(win)
+  return restoring == win
+end
 
 local function native_available()
   return vim.api and vim.api.nvim_list_uis and #vim.api.nvim_list_uis() > 0
@@ -55,12 +62,15 @@ local function create_surface(title, lines, width)
   local function close()
     if closed then return false end
     closed = true
+    local previous = restoring
+    restoring = origin
     if vim.api.nvim_win_is_valid(win) then
       pcall(vim.api.nvim_win_close, win, true)
     end
     if vim.api.nvim_win_is_valid(origin) then
       pcall(vim.api.nvim_set_current_win, origin)
     end
+    restoring = previous
     return true
   end
   return buffer, win, close
@@ -92,7 +102,7 @@ function M.select(items, opts, callback)
   end
   lines[#lines + 1] = ""
   lines[#lines + 1] = " j/k move   Enter select   q/Esc cancel"
-  local buffer, win, close = create_surface("Phenix auth", lines, width + 5)
+  local buffer, win, close = create_surface(opts.title or "Phenix auth", lines, width + 5)
   vim.wo[win].cursorline = true
   local settled = false
   local function finish(index)

@@ -140,3 +140,29 @@ variable holds a source specifier, never a secret. The installed real launcher
 refuses missing configuration and never selects a mock. No tool grants are
 implicit. In-editor provider selection, login and model switching still require
 the FBP ACP capability contracts; this launch configuration is not that UI.
+
+
+### Managed FBP conversations
+
+The `phenix-ai-nvim-fbp-managed` package needs no provider environment
+variables. Use `:Phenix new`, enter a prompt, then run `:Phenix send`.
+Choose the destination for this chat.
+
+- Select **ovhcloud-anonymous** to use the remote Olala model without a key.
+  The provider receives your prompt and chat history. Use non-sensitive text.
+- For OpenRouter, run `:Phenix auth` first and enter a key. Unlock your
+  desktop Secret Service so Phenix can store the verified key. Select
+  **Choose a verified account**, your account, then a compatible model.
+  Your provider can charge for inference.
+
+Cancel the picker to keep your draft. Start a new chat to change models.
+The launcher grants no local tools. Run `:Phenix session select` in the
+same project to open a saved conversation, or `:Phenix session load <id>`
+if you know its ID. Phenix checks the project and model before replay.
+Replacing or clearing a key prevents loading chats from the previous
+enrollment. Re-enter keys from earlier previews. Old unbound journals
+cannot be resumed.
+
+The launcher keeps plaintext chats in `$XDG_STATE_HOME/phenix/fbp-managed`
+or `~/.local/state/phenix/fbp-managed`. Only one process can own this
+directory at a time. This package does not provide ChatGPT OAuth.

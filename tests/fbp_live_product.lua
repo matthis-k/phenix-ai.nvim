@@ -18,7 +18,12 @@ runtime.prompt(id, { { kind = "text", text = "Reply with a short greeting." } },
   response, failure = result, err
 end)
 assert(vim.wait(180000, function() return response or failure end, 20), "ACP prompt did not settle")
-assert(response and not failure, vim.inspect(failure))
+if failure and failure.code == -32603 and failure.provider_code == "Unavailable" then
+  runtime.disconnect()
+  print("INCONCLUSIVE: upstream unavailable, rate limited or timed out")
+  vim.cmd("cquit 75")
+end
+assert(response and not failure and response.stop_reason == "end_turn", vim.inspect(failure))
 local state = assert(runtime.session_state().sessions[id], "missing session projection")
 local view = assert(transcript.rebuild(state))
 local text = {}
