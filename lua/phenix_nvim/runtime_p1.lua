@@ -13,6 +13,8 @@ local state = {
   error = nil,
   active = nil,
   known = {},
+  turns = {},
+  permissions = {},
   -- Monotone local intent sequence: late session/new or session/load results
   -- may be observed but cannot replace a newer user-selected active session.
   active_revision = 0,
@@ -22,6 +24,18 @@ local state = {
   pending = {},
   waiting = {},
 }
+
+local function dismiss_permission(id)
+  local entry = state.permissions[id]
+  state.permissions[id] = nil
+  if entry and entry.dialog and entry.dialog.close then entry.dialog.close() end
+end
+
+local function dismiss_session(session)
+  for id, entry in pairs(state.permissions) do
+    if not session or entry.session == session then dismiss_permission(id) end
+  end
+end
 
 local function emit(kind, value)
   local callbacks = {}
@@ -120,23 +134,33 @@ function M.connect(callback)
   client:on("connection.failed", function(event)
     if state.client ~= client then return end
     state.connection = "failed"
+    dismiss_session()
     state.error = event.error or { kind = "transport", message = "Phenix disconnected" }
     emit("status", M.status())
+  end)
+  client:on("permission.cancelled", function(event)
+    if state.client == client then dismiss_permission(event.request_id) end
   end)
   client:on("permission.requested", function(event)
     if state.client ~= client then return end
     -- Neovim owns the dialog; the ACP response is restricted to the
     -- request and choices supplied by Phenix.
+    local entry = { session = event.session_id }
+    state.permissions[event.request_id] = entry
     vim.schedule(function()
-      if state.client ~= client then return end
-      require("phenix_nvim.interaction").acp_permission(event, function(option_id)
-        if state.client ~= client then return end
+      if state.client ~= client or state.permissions[event.request_id] ~= entry then return end
+      local function respond(option_id)
+        if state.client ~= client or state.permissions[event.request_id] ~= entry then return end
+        state.permissions[event.request_id] = nil
         client:respond_permission(event.request_id, option_id, function(_, err)
           if err and err.kind ~= "not_found" then
             vim.notify(err.message or tostring(err), vim.log.levels.ERROR)
           end
         end)
-      end)
+      end
+      local ok, dialog = pcall(require("phenix_nvim.interaction").acp_permission, event, respond)
+      if not ok then respond(nil)
+      elseif type(dialog) == "table" then entry.dialog = dialog end
     end)
   end)
   client:on("models.changed", function(event)
@@ -180,6 +204,8 @@ function M.disconnect()
   state.active = nil
   state.active_revision = state.active_revision + 1
   state.known = {}
+  state.turns = {}
+  dismiss_session()
   state.replay_revision = {}
   state.projection = Transcript.new()
   if client then client:close() end
@@ -215,7 +241,7 @@ function M.new_session(callback)
           else
             client:new_selected_session(selection, settled)
           end
-        end, capabilities.management.anonymous_models)
+        end, capabilities.management.anonymous_models, capabilities.management.advanced)
     else
       client:new_session(settled)
     end
@@ -247,6 +273,7 @@ function M.resume_session(session_id, callback)
       else
         if revision == state.active_revision then state.active = session_id end
         state.known[session_id] = true
+        state.turns[session_id] = nil
       end
       emit("sessions", state.projection:session_state())
       emit("status", M.status())
@@ -364,6 +391,10 @@ function M.prompt(session_id, segments, callback)
     local revision = state.replay_revision[session_id]
     client:send_content(session_id, content, function(result, send_error)
       if retired_reply(client, callback) then return end
+      dismiss_session(session_id)
+      if state.replay_revision[session_id] == revision and result and result.stop_reason == "end_turn" then
+        state.turns[session_id] = vim.deepcopy(result.turn)
+      end
       local notice
       if send_error then
         notice = send_error.provider_code == "Unavailable" and "Provider unavailable. Turn interrupted."
@@ -382,6 +413,7 @@ end
 
 function M.cancel_active()
   if not state.active or not state.client then return end
+  dismiss_session(state.active)
   state.client:cancel(state.active, function(_, err)
     if err then vim.notify(err.message or tostring(err), vim.log.levels.ERROR) end
   end)
@@ -420,6 +452,8 @@ function M.capabilities(callback)
     local view = {
       backend = "p1",
       transport = "acp-v1",
+      harness = (offered.management or {}).advanced and "advanced" or nil,
+      last_turn = vim.deepcopy(state.turns[state.active]),
       session_id = state.active,
       session_operations = vim.deepcopy(offered.session_operations or {}),
       management = vim.deepcopy(offered.management or {}),

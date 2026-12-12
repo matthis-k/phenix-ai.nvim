@@ -2,7 +2,8 @@
 local frontend = require("phenix_nvim")
 local runtime = require("phenix_nvim.runtime")
 local config = require("phenix_nvim.config")
-assert(config.get().command:match("/bin/phenix%-fbp%-managed%-acp$"))
+local advanced = config.get().command:match("/bin/phenix%-fbp%-advanced%-acp$") ~= nil
+assert(advanced or config.get().command:match("/bin/phenix%-fbp%-managed%-acp$"))
 assert(vim.env.OPENROUTER_API_KEY == nil and vim.env.PHENIX_FBP_CREDENTIAL == nil)
 frontend.setup({ auto_connect = false })
 local function await(invoke)
@@ -22,13 +23,21 @@ local profile = method.profile_id
 local caps, caperr = await(runtime.capabilities)
 assert(caps and not caperr and caps.management.managed_session_selection == true)
 assert(caps.session_operations.list and caps.session_operations.load)
+if advanced then
+  assert(caps.harness == "advanced" and caps.management.advanced.approval == "once")
+  assert(caps.management.advanced.context_turns == 12)
+  assert(vim.deep_equal(caps.management.advanced.tools, { "history-search", "workspace-list", "workspace-read" }))
+else
+  assert(not caps.management.advanced and not caps.harness)
+end
+assert(not caps.last_turn)
 local anonymous = caps.management.anonymous_models
 assert(#anonymous == 1 and anonymous[1].provider_id == "ovhcloud-anonymous")
 assert(anonymous[1].model_id == "Olala-v1.0-mini-7A1B" and anonymous[1].anonymous == true)
 local original_select = vim.ui.select
 local pick
 vim.ui.select = function(items, opts, cb)
-  assert(opts.title == "Phenix chat" and #items == 2)
+  assert(opts.title == (advanced and "Phenix Advanced · project reads ask first" or "Phenix chat") and #items == 2)
   assert(opts.format_item(items[1]):find("remote, no key", 1, true))
   cb(items[pick])
 end

@@ -17,6 +17,7 @@ local roots = {
   "send",
   "session",
   "toggle",
+  "usage",
 }
 
 local function join(args, first)
@@ -57,6 +58,19 @@ function M.execute(options)
     else
       usage("Usage: Phenix cancel")
     end
+    return
+  end
+  if command == "usage" then
+    if #args ~= 0 then usage("Usage: Phenix usage"); return end
+    require("phenix_nvim.runtime").capabilities(function(report, err)
+      if err then util.notify(err.message, vim.log.levels.ERROR); return end
+      local turn = report.last_turn
+      if not turn then util.notify("No live turn report for this session", vim.log.levels.INFO); return end
+      util.notify(string.format(
+        "Last turn · %d tool calls (%d failed) · last provider report · %s input / %s output tokens",
+        turn.tool_calls, turn.failed_tools, turn.last_input_tokens or "?", turn.last_output_tokens or "?"
+      ), vim.log.levels.INFO)
+    end)
     return
   end
   if command == "capabilities" then

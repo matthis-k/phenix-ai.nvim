@@ -96,7 +96,28 @@ function M.select(items, opts, callback)
     labels[i] = tostring(label)
     width = math.max(width, vim.fn.strdisplaywidth(labels[i]) + 4)
   end
-  local lines = { opts.prompt or "Authentication", "" }
+  local lines = { opts.prompt or "Authentication" }
+  if opts.wrap_prompt then
+    -- Every path and destination must be visible before any approval.
+    local limit = math.max(1, vim.o.columns - 8)
+    local line, used = "", 0
+    lines = {}
+    for _, char in ipairs(vim.fn.split(opts.prompt, [[\zs]])) do
+      local cells = vim.fn.strdisplaywidth(char)
+      if used + cells > limit then
+        lines[#lines + 1], line, used = line, "", 0
+      end
+      line, used = line .. char, used + cells
+    end
+    lines[#lines + 1] = line
+    if #lines + #items + 3 > vim.o.lines - 4 then
+      vim.notify("Permission request too long to show safely. Request declined.", vim.log.levels.WARN)
+      callback(nil)
+      return
+    end
+  end
+  lines[#lines + 1] = ""
+  local offset = #lines
   for i, label in ipairs(labels) do
     lines[#lines + 1] = string.format(" %d  %s", i, label)
   end
@@ -112,10 +133,10 @@ function M.select(items, opts, callback)
     callback(index and items[index] or nil, index)
   end
   if #items > 0 then
-    vim.api.nvim_win_set_cursor(win, { 3, 0 })
+    vim.api.nvim_win_set_cursor(win, { offset + 1, 0 })
   end
   map(buffer, "<CR>", function()
-    local index = vim.api.nvim_win_get_cursor(win)[1] - 2
+    local index = vim.api.nvim_win_get_cursor(win)[1] - offset
     if index >= 1 and index <= #items then finish(index) end
   end)
   map(buffer, "<Esc>", function() finish(nil) end)
@@ -129,7 +150,7 @@ function M.select(items, opts, callback)
     callback = function()
       if not vim.api.nvim_win_is_valid(win) or #items == 0 then return end
       local pos = vim.api.nvim_win_get_cursor(win)
-      local constrained = math.max(3, math.min(2 + #items, pos[1]))
+      local constrained = math.max(offset + 1, math.min(offset + #items, pos[1]))
       if pos[1] ~= constrained then
         vim.api.nvim_win_set_cursor(win, { constrained, 0 })
       end
