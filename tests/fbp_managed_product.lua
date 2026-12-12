@@ -40,11 +40,36 @@ local cancelled, cancel_problem = await(runtime.new_session)
 assert(not cancelled and cancel_problem.kind == "cancelled")
 local empty = assert(await(runtime.list_sessions))
 assert(not empty.partial and #empty.sessions == 0)
-pick = 1
-local created, failed = await(runtime.new_session)
+vim.ui.select = original_select
+-- A native picker entering the compose window on close must not supersede
+-- the session it just selected. Exercise this offline even during outages.
+local ui = require("phenix_nvim.ui.auth")
+local select_provider = ui.select
+ui.select = function(items, opts, cb)
+  opts.force_native = true
+  return select_provider(items, opts, cb)
+end
+local function picker()
+  assert(vim.wait(5000, function() return vim.bo.filetype == "phenix-auth" end, 10))
+  return vim.api.nvim_buf_get_lines(0, 0, -1, false)
+end
+vim.cmd("Phenix auth")
+local providers = picker()
+assert(providers[3]:match("1  openrouter$") and providers[4]:find("no sign-in method", 1, true))
+vim.fn.maparg("1", "n", false, true).callback()
+assert(picker()[3]:find("Enter API key", 1, true))
+vim.fn.maparg("q", "n", false, true).callback()
+vim.cmd("Phenix new")
+local surface = assert(require("phenix_nvim.sidebar").current_surface())
+local created, failed = await(function(cb)
+  frontend.new_session(cb)
+  assert(picker()[3]:find("remote, no key", 1, true))
+  vim.fn.maparg("1", "n", false, true).callback()
+end)
+ui.select = select_provider
 assert(created and not failed, vim.inspect(failed))
 local id = assert(created.session_id)
-vim.ui.select = original_select
+assert(surface.session_id == id and vim.api.nvim_get_current_win() == surface.compose_win)
 -- Invalid credentials must be rejected before reaching any remote verifier.
 local invalid, denial = await(function(cb) runtime.authenticate(method, "bad\nkey", cb) end)
 assert(not invalid and denial, "invalid secret was accepted")

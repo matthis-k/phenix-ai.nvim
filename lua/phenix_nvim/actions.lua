@@ -925,12 +925,31 @@ function M.authenticate()
       util.notify("No declared Phenix providers are installed", vim.log.levels.WARN)
       return
     end
-    table.sort(providers, function(a, b) return a.id < b.id end)
+    -- Keep the catalog visible, but put declared sign-in methods within
+    -- reach of the native picker's number keys. This grants no authority.
+    local function has_method(provider)
+      for _, connection in ipairs(provider.connections) do
+        if type(connection) == "table" and type(connection.auth_methods) == "table"
+          and #connection.auth_methods > 0 then return true end
+      end
+      return false
+    end
+    table.sort(providers, function(a, b)
+      local first, second = has_method(a), has_method(b)
+      if first ~= second then return first end
+      return a.id < b.id
+    end)
     -- Always show the catalog, even for a single provider or with no
     -- authenticated accounts. This is a provider *selection*, not login.
     auth_ui.select(providers, {
       prompt = "Phenix provider (declared, not authenticated)",
-      format_item = function(item) return item.label or item.id end,
+      format_item = function(item)
+        local label = item.label or item.id
+        if not has_method(item) and #item.connections > 0 then
+          return label .. "  (no sign-in method)"
+        end
+        return label
+      end,
     }, function(provider)
       if generation ~= auth_generation or not provider then return end
       -- Only after the user selects a provider do we discover admitted
