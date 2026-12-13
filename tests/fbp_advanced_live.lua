@@ -6,7 +6,9 @@ local compose = require("phenix_nvim.compose.buffer")
 local transcript = require("phenix_nvim.transcript.model")
 local ui = require("phenix_nvim.ui.auth")
 assert(require("phenix_nvim.config").get().command:match("/bin/phenix%-fbp%-advanced%-acp$"))
-assert(runtime.status().connection == "disconnected")
+-- A distribution may already have connected in its initial directory.
+-- Start a fresh launcher only after changing to the synthetic project.
+runtime.disconnect()
 local project = vim.fn.tempname()
 assert(vim.fn.mkdir(project, "", 448) == 1)
 project = assert(vim.uv.fs_realpath(project))
