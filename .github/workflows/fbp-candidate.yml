@@ -6,6 +6,13 @@ on:
       - 'flake.lock'
       - 'tests/fbp*.lua'
       - '.github/workflows/fbp-candidate.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'tests/fbp*.lua'
+      - '.github/workflows/fbp-candidate.yml'
   workflow_dispatch:
 
 permissions:
@@ -46,9 +53,12 @@ jobs:
           nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-real-launcher'
           nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-managed-product'
           nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-advanced-product'
-      - name: Verify managed revocation with a disposable Secret Service
+      - name: Verify browser sign-in cancellation and keyring operations in both presets
         run: |
           nix build --no-update-lock-file --out-link managed '.#phenix-ai-nvim-fbp-managed'
+          nix build --no-update-lock-file --out-link advanced '.#phenix-ai-nvim-fbp-advanced'
+          for preset in managed advanced; do
+          export preset
           # Use the system D-Bus daemon with its matching configuration.
           nix shell --inputs-from . nixpkgs#gnome-keyring nixpkgs#libsecret \
             nixpkgs#neovim phenix-ai-fbp#phenix-agent -c /usr/bin/dbus-run-session \
@@ -60,60 +70,56 @@ jobs:
           mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
           printf %s disposable | gnome-keyring-daemon --unlock --components=secrets
           gnome-keyring-daemon --start --components=secrets
-          nvim --headless -u NONE --cmd "set rtp^=$PWD/managed" --cmd "runtime plugin/phenix.lua" \
+          nvim --headless -u NONE --cmd "set rtp^=$PWD/$preset" --cmd "runtime plugin/phenix.lua" \
             -l tests/fbp_managed_keyring.lua
           CHECK
-      - name: Ask the remote model for an approved synthetic file in Advanced
+          done
+      - name: OpenRouter live inference and restart on trusted main
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
-          nix build --no-update-lock-file --out-link advanced '.#phenix-ai-nvim-fbp-advanced'
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::notice::Missing OpenRouter CI credential. Live inference unverified."
+            echo 'SKIPPED — OPENROUTER_API_KEY is unset.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          nix build --no-update-lock-file --out-link real '.#phenix-ai-nvim-fbp'
           root="$(mktemp -d)"
-          export HOME="$root/home" XDG_STATE_HOME="$root/state"
-          mkdir -p "$HOME" "$XDG_STATE_HOME"
           status=0
-          nix shell --inputs-from . nixpkgs#neovim -c nvim --headless -u NONE \
-            --cmd "set rtp^=$PWD/advanced" --cmd "runtime plugin/phenix.lua" \
-            -l advanced/share/phenix-ai.nvim/fbp_advanced_live.lua || status=$?
+          HOME="$root" XDG_STATE_HOME="$root/state" PHENIX_FBP_STATE="$root/sessions" \
+            PHENIX_FBP_PROVIDER=openrouter PHENIX_FBP_CONNECTION=api \
+            PHENIX_FBP_PROTOCOL=chat-completions PHENIX_FBP_MODEL=openrouter/free \
+            PHENIX_FBP_CREDENTIAL=env:OPENROUTER_API_KEY \
+            nix shell --inputs-from . nixpkgs#neovim -c nvim --headless -u NONE \
+            --cmd "set rtp^=$PWD/real" --cmd "runtime plugin/phenix.lua" \
+            -l real/share/phenix-ai.nvim/fbp_live_product.lua || status=$?
           case "$status" in
-            0) echo "Passed. Advanced read one approved synthetic file and replayed the reply." ;;
-            75) echo "::warning::Upstream unavailable. No Advanced pass recorded." ;;
-            76) echo "::warning::Real inference succeeded without the exact file answer. Tool use inconclusive." ;;
+            0) echo "Passed. Explicit OpenRouter ACP route." >> "$GITHUB_STEP_SUMMARY" ;;
+            75) echo "::warning::Upstream unavailable. No live pass recorded." ;;
             *) exit "$status" ;;
           esac
-      - name: Live real ACP editor journey
-        run: |
-          nix build --no-update-lock-file '.#phenix-ai-nvim-fbp'
-          root="$(mktemp -d)"
-          export PHENIX_FBP_PROVIDER=ovhcloud-anonymous
-          export PHENIX_FBP_CONNECTION=api
-          export PHENIX_FBP_PROTOCOL=chat-completions
-          export PHENIX_FBP_MODEL=Olala-v1.0-mini-7A1B
-          export PHENIX_FBP_CREDENTIAL=anonymous
-          export PHENIX_FBP_STATE="$root/sessions"
-          export HOME="$root/home" XDG_STATE_HOME="$root/state"
-          mkdir -p "$HOME" "$XDG_STATE_HOME"
-          status=0
-          nix shell --inputs-from . nixpkgs#neovim -c nvim --headless -u NONE \
-            --cmd "set rtp^=$PWD/result" --cmd "runtime plugin/phenix.lua" \
-            -l result/share/phenix-ai.nvim/fbp_live_product.lua || status=$?
-          if [ "$status" = 75 ]; then
-            echo "::warning::Configured provider unavailable. No live pass recorded."
-          else
-            exit "$status"
-          fi
-      - name: Live managed chat and restart without provider variables
-        run: |
-          root="$(mktemp -d)"
-          export HOME="$root/home" XDG_STATE_HOME="$root/state"
-          mkdir -p "$HOME" "$XDG_STATE_HOME"
-          status=0
-          nix shell --inputs-from . nixpkgs#neovim -c nvim --headless -u NONE \
-            --cmd "set rtp^=$PWD/managed" --cmd "runtime plugin/phenix.lua" \
-            -l managed/share/phenix-ai.nvim/fbp_managed_live.lua || status=$?
-          if [ "$status" = 75 ]; then
-            echo "::warning::Managed provider unavailable. No live pass recorded."
-            echo "Inconclusive. Managed provider unavailable." >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$status" = 0 ]; then
-            echo "Passed. Managed chat and replay produced identical assistant text." >> "$GITHUB_STEP_SUMMARY"
-          else
-            exit "$status"
-          fi
+          for preset in managed advanced; do
+            export preset
+            status=0
+            nix shell --inputs-from . nixpkgs#gnome-keyring nixpkgs#neovim -c /usr/bin/dbus-run-session \
+              --dbus-daemon=/usr/bin/dbus-daemon -- bash -euo pipefail <<'CHECK' || status=$?
+          unset GNOME_KEYRING_CONTROL
+          export HOME="$(mktemp -d)"
+          export XDG_RUNTIME_DIR="$HOME/run" XDG_STATE_HOME="$HOME/state"
+          export XDG_DATA_HOME="$HOME/data" XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache"
+          mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$HOME/project"
+          printf %s disposable | gnome-keyring-daemon --unlock --components=secrets
+          gnome-keyring-daemon --start --components=secrets
+          cd "$HOME/project"
+          plugin="$GITHUB_WORKSPACE/$preset"
+          nvim --headless -u NONE --cmd "set rtp^=$plugin" --cmd "runtime plugin/phenix.lua" \
+            -l "$plugin/share/phenix-ai.nvim/fbp_${preset}_live.lua"
+          CHECK
+            case "$status" in
+              0) echo "Passed. OpenRouter $preset inference and replay." >> "$GITHUB_STEP_SUMMARY" ;;
+              75) echo "::warning::OpenRouter unavailable. No $preset live pass recorded." ;;
+              76) echo "::warning::Advanced received an answer but the model did not complete the exact file task." ;;
+              *) exit "$status" ;;
+            esac
+          done

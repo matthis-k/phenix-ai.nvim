@@ -14,8 +14,19 @@ local function await(invoke)
 end
 local methods, err = await(runtime.list_authentication_methods)
 assert(methods and not err, vim.inspect(err))
-assert(#methods.methods == 1, vim.inspect(methods))
-local method = methods.methods[1]
+local by_connection = {}
+for _, entry in ipairs(methods.methods) do
+  local key = entry.provider_id .. "/" .. entry.connection_id
+  assert(not by_connection[key], "ambiguous managed grant")
+  by_connection[key] = entry
+end
+local method = assert(by_connection["openrouter/api"])
+local api = assert(by_connection["openai/api"])
+local browser = assert(by_connection["openai/chatgpt"])
+assert(api.can_import and not api.can_bind_environment and api.profile_id ~= method.profile_id)
+assert(browser.kind == "OAuthAuthorizationCode" and browser.method_id == "chatgpt-sign-in")
+assert(not browser.can_import and not browser.can_bind_environment and not browser.authenticated)
+assert(browser.profiles[1].id ~= api.profile_id)
 assert(method.provider_id == "openrouter" and method.connection_id == "api")
 assert(method.can_import == true and method.can_bind_environment == false)
 assert(method.authenticated == false and type(method.profile_id) == "string")
@@ -64,8 +75,9 @@ local function picker()
 end
 vim.cmd("Phenix auth")
 local providers = picker()
-assert(providers[3]:match("1  openrouter$") and providers[4]:find("no sign-in method", 1, true))
-vim.fn.maparg("1", "n", false, true).callback()
+assert(providers[3]:match("1  openai$") and providers[4]:match("2  openrouter$"), vim.inspect(providers))
+assert(providers[5]:find("no sign-in method", 1, true))
+vim.fn.maparg("2", "n", false, true).callback()
 assert(picker()[3]:find("Enter API key", 1, true))
 vim.fn.maparg("q", "n", false, true).callback()
 vim.cmd("Phenix new")

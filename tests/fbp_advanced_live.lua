@@ -16,7 +16,8 @@ local nonce = "PHX-SYNTHETIC-" .. vim.fn.sha256(tostring(vim.uv.hrtime())):sub(1
 assert(vim.fn.writefile({ nonce }, project .. "/sample.txt", "b") == 0)
 vim.api.nvim_set_current_dir(project)
 local selection, approved, rejected = false, false, false
-local destination = "ovhcloud-anonymous / Olala-v1.0-mini-7A1B"
+local select_account = dofile(assert(vim.api.nvim_get_runtime_file("share/phenix-ai.nvim/fbp_openrouter.lua", false)[1]))
+local destination = "openrouter / openrouter/free"
 local expected = 'Share with ' .. destination .. ' · root "' .. project .. '" · project / workspace-read · "sample.txt"'
 local original = ui.select
 ui.select = function(items, opts, cb)
@@ -31,10 +32,12 @@ ui.select = function(items, opts, cb)
     end
     return
   end
-  assert(opts.title == "Phenix Advanced · project reads ask first")
-  assert(items[1].anonymous and items[1].provider_id .. " / " .. items[1].model_id == destination)
-  selection = true
-  cb(items[1])
+  if opts.title == "Phenix Advanced · project reads ask first" then
+    assert(items[1].anonymous and not items[2].anonymous)
+    selection = true
+    return cb(items[2])
+  end
+  return select_account(items, opts, cb)
 end
 local send, settled, problem = runtime.prompt, nil, nil
 runtime.prompt = function(session, content, cb)

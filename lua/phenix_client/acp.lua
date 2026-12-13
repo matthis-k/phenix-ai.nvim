@@ -17,6 +17,18 @@ end
 
 -- Only project known facts. A provider can omit either count, especially
 -- on tool continuations. Never synthesize zero usage from an absent report.
+-- Future extensions may contribute more tools. A capability description
+-- never grants permission to run one.
+local function advanced_tools(tools)
+  if type(tools) ~= "table" or not vim.islist(tools) then return false end
+  local seen = {}
+  for _, name in ipairs(tools) do
+    if type(name) ~= "string" or not name:match("^[%w_%.%-]+$") or seen[name] then return false end
+    seen[name] = true
+  end
+  return seen["history-search"] and seen["workspace-list"] and seen["workspace-read"]
+end
+
 local function count(value)
   if type(value) == "number" and value >= 0 and value <= 9007199254740991
     and value % 1 == 0 then return value end
@@ -351,7 +363,7 @@ function Backend:start(callback)
     if advanced ~= nil and (not managed or type(advanced) ~= "table"
       or advanced.environment ~= "project" or advanced.approval ~= "once"
       or not count(advanced.contextTurns) or advanced.contextTurns < 1
-      or not vim.deep_equal(advanced.tools, { "history-search", "workspace-list", "workspace-read" }))
+      or not advanced_tools(advanced.tools))
     then
       self:_fail(error_value("Unsupported Advanced profile", "protocol"))
       return

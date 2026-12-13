@@ -150,8 +150,12 @@ Choose the destination for this chat.
 
 - Select **ovhcloud-anonymous** to use the remote Olala model without a key.
   The provider receives your prompt and chat history. Use non-sensitive text.
-- For OpenRouter, run `:Phenix auth` first and enter a key. Unlock your
-  desktop Secret Service so Phenix can store the verified key. Select
+- For ChatGPT, unlock your desktop Secret Service, run `:Phenix auth`, select
+  **openai** and **Sign in with ChatGPT**, and finish in the browser on the
+  same machine. Choose the verified **chatgpt** account and a listed model.
+  The launcher supports one ChatGPT registration per account directory.
+- For OpenRouter or OpenAI API billing, run `:Phenix auth` and enter a key.
+  Unlock your desktop Secret Service so Phenix can store the verified key. Select
   **Choose a verified account**, your account, then a compatible model.
   Your provider can charge for inference.
 
@@ -165,7 +169,8 @@ cannot be resumed.
 
 The launcher keeps plaintext chats in `$XDG_STATE_HOME/phenix/fbp-managed`
 or `~/.local/state/phenix/fbp-managed`. Only one process can own this
-directory at a time. This package does not provide ChatGPT OAuth.
+directory at a time. Both FBP presets share this account registry. The older
+default launcher has separate credentials.
 
 ### Advanced FBP on Linux
 

@@ -23,6 +23,7 @@ local function choose_account(client, list_methods, select, callback)
             accounts[#accounts + 1] = {
               provider_id = method.provider_id, connection_id = method.connection_id,
               profile_id = profile.id, label = (method.provider_name or method.provider_id)
+                .. " / " .. (method.connection_name or method.connection_id)
                 .. " / " .. (profile.label or profile.id),
             }
           end
@@ -121,7 +122,7 @@ function M.choose(client, list_methods, select, callback, anonymous, advanced)
       title = advanced and "Phenix Advanced · project reads ask first" or "Phenix chat",
       prompt = "Choose where to send this conversation",
       format_item = function(item)
-        if item == accounts then return "Choose a verified account  (:Phenix auth to add a key)" end
+        if item == accounts then return "Choose a verified account  (:Phenix auth to sign in)" end
         return item.provider_id .. " / " .. item.model_id .. "  (remote, no key)"
       end,
     }, function(choice)
