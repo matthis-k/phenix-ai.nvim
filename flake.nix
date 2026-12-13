@@ -5,7 +5,7 @@
     # Retain the existing runtime until FBP restores the ACP package contract.
     phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
-    phenix-ai-fbp.url = "github:matthis-k/phenix-ai/e4b0f9ee0381d023f018d88b263abcdcb77999c2";
+    phenix-ai-fbp.url = "github:matthis-k/phenix-ai/5c730ca6f0a499e4b1a09ba059a7f1928ac07f73";
     nixpkgs.follows = "phenix-ai/nixpkgs";
   };
 
@@ -53,6 +53,7 @@
               mkdir -p "$out/share/phenix-ai.nvim"
               install -Dm644 ${source}/tests/p1_live_prompt.lua "$out/share/phenix-ai.nvim/p1_live_prompt.lua"
               install -Dm644 ${source}/tests/fbp_review_product.lua "$out/share/phenix-ai.nvim/fbp_review_product.lua"
+              install -Dm644 ${source}/tests/fbp_openrouter.lua "$out/share/phenix-ai.nvim/fbp_openrouter.lua"
               install -Dm644 ${source}/tests/fbp_advanced_live.lua "$out/share/phenix-ai.nvim/fbp_advanced_live.lua"
               install -Dm644 ${source}/tests/fbp_managed_live.lua "$out/share/phenix-ai.nvim/fbp_managed_live.lua"
               install -Dm644 ${source}/tests/fbp_live_product.lua "$out/share/phenix-ai.nvim/fbp_live_product.lua"
@@ -102,8 +103,7 @@
           };
           fbpRealPlugin = mkPlugin "phenix-ai.nvim-fbp" fbpRealLauncher "phenix-fbp-acp"
             (phenix-ai-fbp.rev or "dirty");
-          # Each route requires explicit selection. Only OpenRouter uses
-          # the keyring. Advanced alone offers approved project reads.
+          # Both profiles share every account grant. Advanced adds project access.
           mkFbpLauncher = profile: grants: pkgs.writeShellApplication {
             name = "phenix-fbp-${profile}-acp";
             text = ''
@@ -112,7 +112,8 @@
               mkdir -p -- "$root"
               exec ${phenix-ai-fbp.packages.${system}.phenix-agent}/bin/phenix-agent run \
                 --frontend acp --profile ${profile} ${grants} --credential-store keyring \
-                --grant-provider openrouter/api --session-root "$root" \
+                --grant-provider openrouter/api --grant-provider openai/api \
+                --grant-provider openai/chatgpt --session-root "$root" \
                 --grant-anonymous-model ovhcloud-anonymous/api/chat-completions/Olala-v1.0-mini-7A1B \
                 --provider-timeout-seconds 120
             '';

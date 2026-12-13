@@ -7,6 +7,7 @@ local compose = require("phenix_nvim.compose.buffer")
 local transcript = require("phenix_nvim.transcript.model")
 assert(require("phenix_nvim.config").get().command:match("/bin/phenix%-fbp%-managed%-acp$"))
 assert(vim.fn.exists(":Phenix") == 2)
+local select_account = dofile(assert(vim.api.nvim_get_runtime_file("share/phenix-ai.nvim/fbp_openrouter.lua", false)[1]))
 for _, name in ipairs({ "OPENROUTER_API_KEY", "PHENIX_FBP_PROVIDER", "PHENIX_FBP_MODEL",
   "PHENIX_FBP_CREDENTIAL", "PHENIX_FBP_CONNECTION", "PHENIX_FBP_PROTOCOL", "PHENIX_FBP_STATE" }) do
   assert(vim.env[name] == nil, "unexpected provider configuration")
@@ -19,11 +20,8 @@ end
 local ui = require("phenix_nvim.ui.auth")
 local select_provider = ui.select
 ui.select = function(items, opts, cb)
-  assert(opts.title == "Phenix chat", "unexpected selection")
-  local offer = items[1]
-  assert(offer.anonymous and offer.provider_id == "ovhcloud-anonymous"
-    and offer.connection_id == "api" and offer.protocol_id == "chat-completions"
-    and offer.model_id == "Olala-v1.0-mini-7A1B")
+  if opts.title ~= "Phenix chat" then return select_account(items, opts, cb) end
+  assert(items[1].anonymous and not items[2].anonymous)
   opts.force_native = true
   return select_provider(items, opts, cb)
 end
@@ -55,7 +53,7 @@ vim.cmd("Phenix send")
 choose("q")
 assert(vim.api.nvim_get_current_buf() == buffer and draft() == greeting and not surface.session_id)
 vim.cmd("Phenix send")
-choose("1")
+choose("2")
 ui.select = select_provider
 wait("managed session was not bound to the sidebar", function() return surface.session_id end)
 local id = surface.session_id
