@@ -105,7 +105,12 @@ function M.select(items, opts, callback)
     for _, char in ipairs(vim.fn.split(opts.prompt, [[\zs]])) do
       local cells = vim.fn.strdisplaywidth(char)
       if used + cells > limit then
-        lines[#lines + 1], line, used = line, "", 0
+        local before, after = line:match("^(.* )([^ ]*)$")
+        if before and vim.fn.strdisplaywidth(before) >= limit / 2 then
+          lines[#lines + 1], line, used = before, after, vim.fn.strdisplaywidth(after)
+        else
+          lines[#lines + 1], line, used = line, "", 0
+        end
       end
       line, used = line .. char, used + cells
     end

@@ -67,8 +67,9 @@ function M.execute(options)
       local turn = report.last_turn
       if not turn then util.notify("No live turn report for this session", vim.log.levels.INFO); return end
       util.notify(string.format(
-        "Last turn · %d tool calls (%d failed) · last provider report · %s input / %s output tokens",
-        turn.tool_calls, turn.failed_tools, turn.last_input_tokens or "?", turn.last_output_tokens or "?"
+        "Last turn · %d %s (%d failed) · last usage · %s input / %s output tokens",
+        turn.tool_calls, turn.tool_calls == 1 and "tool call" or "tool calls", turn.failed_tools,
+        turn.last_input_tokens or "?", turn.last_output_tokens or "?"
       ), vim.log.levels.INFO)
     end)
     return

@@ -16,53 +16,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tool-protocol:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - name: Check anonymous function calling response shape with synthetic inputs
-        run: |
-          python3 - <<'PYTHON'
-          import json, urllib.request, urllib.error
-          payload = json.loads(r'''{"model": "Olala-v1.0-mini-7A1B", "messages": [{"role": "user", "content": "Call the project/workspace-read function with the single argument value set to sample.txt. Return only the exact file contents. Do not guess."}], "stream": true, "stream_options": {"include_usage": true}, "n": 1, "tools": [{"type": "function", "function": {"name": "tool_0", "description": "local/history-search: Search completed user and assistant messages in this session by literal text. Returns up to six recent excerpts.", "parameters": {"type": "object", "properties": {"value": {"type": "string"}}, "required": ["value"], "additionalProperties": false}}}, {"type": "function", "function": {"name": "tool_1", "description": "project/workspace-list: List sorted quoted names in a workspace directory; use . for root", "parameters": {"type": "object", "properties": {"value": {"type": "string"}}, "required": ["value"], "additionalProperties": false}}}, {"type": "function", "function": {"name": "tool_2", "description": "project/workspace-read: Read a UTF-8 file relative to the granted workspace root (128 KiB max)", "parameters": {"type": "object", "properties": {"value": {"type": "string"}}, "required": ["value"], "additionalProperties": false}}}]}''')
-          req = urllib.request.Request("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions",
-              data=json.dumps(payload).encode(),headers={"Content-Type":"application/json","Accept":"text/event-stream"})
-          try:
-              with urllib.request.urlopen(req,timeout=60) as response:
-                  print("HTTP",response.status,response.headers.get_content_type())
-                  calls = {}
-                  seen = set()
-                  for line in response.read(1048576).decode().splitlines():
-                      if not line.startswith("data:"): continue
-                      frame=line[5:].strip()
-                      if frame=="[DONE]":
-                          print("terminal marker")
-                          break
-                      event=json.loads(frame)
-                      choices=event.get("choices",[])
-                      if not choices: print("no choices",list(event.keys())[:8])
-                      for c in choices:
-                          delta=c.get("delta") or {}
-                          tools=delta.get("tool_calls") or []
-                          shape=(c.get("index"),c.get("finish_reason"),list(delta.keys()),len(tools),delta.get("role"))
-                          if str(shape) not in seen:
-                              print("shape",repr(shape)[:240])
-                              seen.add(str(shape))
-                          for call in tools:
-                              fn=call.get("function") or {}
-                              slot=calls.setdefault(call.get("index"),["","",""])
-                              for n,value in enumerate([call.get("id"),fn.get("name"),fn.get("arguments")]):
-                                  if isinstance(value,str):slot[n]+=value
-                              print("fragment",call.get("index"),call.get("type"),bool(call.get("id")),list(fn.keys())[:5])
-                  for index,(cid,name,args) in calls.items():
-                      print("call",index,bool(cid),name if name in ["tool_0","tool_1","tool_2"] else "unknown",len(args))
-                      try:print("expected argument",json.loads(args)=={"value":"sample.txt"})
-                      except ValueError:print("unparseable arguments")
-          except urllib.error.HTTPError as error:
-              print("HTTP failure",error.code)
-              detail=error.read(8192).decode(errors="replace").lower()
-              print("diagnostics", [key for key in ["parallel_tool_calls","tool_choice","tool call","tools","auto","parser","forbidden","model","unsupported","not support","invalid","extra inputs"] if key in detail])
-          PYTHON
   resolve-lock:
     runs-on: ubuntu-latest
     timeout-minutes: 10

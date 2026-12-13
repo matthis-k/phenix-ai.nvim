@@ -72,6 +72,10 @@ local function answer()
   end
   return table.concat(parts)
 end
+if approved and not rejected then
+  assert(settled.turn.tool_calls >= 1 and settled.turn.failed_tools == 0,
+    "approved file operation failed in the host")
+end
 local text = answer()
 assert(text:match("%S"), "no assistant text")
 if settled.turn.tool_calls == 0 or rejected or not text:find(nonce, 1, true) then
