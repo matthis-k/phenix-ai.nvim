@@ -15,6 +15,24 @@ local function nullish(value)
   return value == nil or value == vim.NIL
 end
 
+-- Only project known facts. A provider can omit either count, especially
+-- on tool continuations. Never synthesize zero usage from an absent report.
+local function count(value)
+  if type(value) == "number" and value >= 0 and value <= 9007199254740991
+    and value % 1 == 0 then return value end
+end
+
+local function turn_report(value)
+  local meta = type(value._meta) == "table" and value._meta or {}
+  local turn = meta["io.github.matthis-k.phenix-ai/turn"]
+  if type(turn) ~= "table" or not count(turn.toolCalls) or not count(turn.failedTools)
+    or turn.failedTools > turn.toolCalls then return end
+  return {
+    tool_calls = turn.toolCalls, failed_tools = turn.failedTools,
+    last_input_tokens = count(turn.lastInputTokens), last_output_tokens = count(turn.lastOutputTokens),
+  }
+end
+
 function M.new(options)
   options = options or {}
   local command = options.command or "phenix-basic-acp"
@@ -130,6 +148,17 @@ function Backend:_response(frame)
           type = "session.updated", session_id = params.sessionId,
           update = params.update,
         })
+      end
+    end
+    return
+  end
+  if frame.method == "$/cancel_request" then
+    local id = type(frame.params) == "table" and frame.params.requestId
+    local pending = self.permission_requests[id]
+    if pending then
+      self.permission_requests[id] = nil
+      for _, listener in pairs(self.subscribers) do
+        listener({ type = "permission.cancelled", request_id = id, session_id = pending.session_id })
       end
     end
     return
@@ -318,6 +347,15 @@ function Backend:start(callback)
     local caps = value.agentCapabilities or {}
     local meta = type(caps._meta) == "table" and caps._meta or {}
     local managed = meta["io.github.matthis-k.phenix-ai/modelSelection"] == true
+    local advanced = meta["io.github.matthis-k.phenix-ai/advanced"]
+    if advanced ~= nil and (not managed or type(advanced) ~= "table"
+      or advanced.environment ~= "project" or advanced.approval ~= "once"
+      or not count(advanced.contextTurns) or advanced.contextTurns < 1
+      or not vim.deep_equal(advanced.tools, { "history-search", "workspace-list", "workspace-read" }))
+    then
+      self:_fail(error_value("Unsupported Advanced profile", "protocol"))
+      return
+    end
     local anonymous = managed and meta["io.github.matthis-k.phenix-ai/anonymousModels"] or {}
     if type(anonymous) ~= "table" or not vim.islist(anonymous) then
       self:_fail(error_value("Invalid anonymous model offers", "protocol"))
@@ -345,7 +383,9 @@ function Backend:start(callback)
       },
       -- Runtime control operations are not yet published by the P1 ACP host.
       management = { models = false, model_selection = false,
-        managed_session_selection = managed, anonymous_models = vim.deepcopy(anonymous) },
+        managed_session_selection = managed, anonymous_models = vim.deepcopy(anonymous),
+        advanced = advanced and { environment = advanced.environment, approval = advanced.approval,
+          context_turns = advanced.contextTurns, tools = vim.deepcopy(advanced.tools) } or nil },
     }
     self.state = "ready"
     local waiting = self.waiting
@@ -935,7 +975,9 @@ function Backend:call(op, args, callback)
       sessionId = args.session_id,
       prompt = args.content or { { type = "text", text = args.text } },
     }, function(value, err)
-      finish(callback, value and { stop_reason = value.stopReason } or nil, err)
+      local result = value and { stop_reason = value.stopReason } or nil
+      if result and result.stop_reason == "end_turn" then result.turn = turn_report(value) end
+      finish(callback, result, err)
     end)
   elseif op == "sessions.cancel" then
     for id, pending in pairs(self.permission_requests) do

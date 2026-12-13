@@ -301,8 +301,11 @@ function M.acp_permission(event, callback)
   local options = event.options or {}
   if #options == 0 then callback(nil); return end
   local title = (event.tool_call and event.tool_call.title) or "Requested operation"
-  select(options, {
-    prompt = "Phenix permission · " .. tostring(title),
+  if type(title) ~= "string" or title:find("%c") then callback(nil); return end
+  return require("phenix_nvim.ui.auth").select(options, {
+    title = "Phenix permission",
+    wrap_prompt = true,
+    prompt = title,
     format_item = function(item) return item.name or item.optionId end,
   }, function(selected)
     callback(selected and selected.optionId or nil)

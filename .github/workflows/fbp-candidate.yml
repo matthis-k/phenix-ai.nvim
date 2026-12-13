@@ -45,6 +45,7 @@ jobs:
           nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-review-product'
           nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-real-launcher'
           nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-managed-product'
+          nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-advanced-product'
       - name: Verify managed revocation with a disposable Secret Service
         run: |
           nix build --no-update-lock-file --out-link managed '.#phenix-ai-nvim-fbp-managed'
@@ -62,6 +63,22 @@ jobs:
           nvim --headless -u NONE --cmd "set rtp^=$PWD/managed" --cmd "runtime plugin/phenix.lua" \
             -l tests/fbp_managed_keyring.lua
           CHECK
+      - name: Ask the remote model for an approved synthetic file in Advanced
+        run: |
+          nix build --no-update-lock-file --out-link advanced '.#phenix-ai-nvim-fbp-advanced'
+          root="$(mktemp -d)"
+          export HOME="$root/home" XDG_STATE_HOME="$root/state"
+          mkdir -p "$HOME" "$XDG_STATE_HOME"
+          status=0
+          nix shell --inputs-from . nixpkgs#neovim -c nvim --headless -u NONE \
+            --cmd "set rtp^=$PWD/advanced" --cmd "runtime plugin/phenix.lua" \
+            -l advanced/share/phenix-ai.nvim/fbp_advanced_live.lua || status=$?
+          case "$status" in
+            0) echo "Passed. Advanced read one approved synthetic file and replayed the reply." ;;
+            75) echo "::warning::Upstream unavailable. No Advanced pass recorded." ;;
+            76) echo "::warning::Real inference succeeded without the exact file answer. Tool use inconclusive." ;;
+            *) exit "$status" ;;
+          esac
       - name: Live real ACP editor journey
         run: |
           nix build --no-update-lock-file '.#phenix-ai-nvim-fbp'

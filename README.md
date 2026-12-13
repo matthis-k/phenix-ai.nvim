@@ -166,3 +166,24 @@ cannot be resumed.
 The launcher keeps plaintext chats in `$XDG_STATE_HOME/phenix/fbp-managed`
 or `~/.local/state/phenix/fbp-managed`. Only one process can own this
 directory at a time. This package does not provide ChatGPT OAuth.
+
+### Advanced FBP on Linux
+
+Select `phenix-ai-nvim-fbp-advanced` for the P2 harness. Start Neovim in
+the project directory. Follow the same authentication and chat steps as
+managed FBP. Select a model that supports function calls. Try asking it to
+read a specific file and summarize it.
+
+- Check the provider, root and file before choosing **Allow once**. Enter
+  defaults to **Deny**. Closing a request also declines it.
+- Approved file contents and listings go to the provider and remain in
+  plaintext chat history. Each new read needs a fresh decision.
+- The model sees 12 recent completed turns, can search this chat's older
+  messages and gets up to eight tool calls per turn. It has no write or
+  command grant. Review interrupted reads before continuing.
+- Use `:Phenix capabilities` for the active harness and `:Phenix usage` for
+  the last completed live turn. Token counts are the last provider report,
+  with `?` for missing values. Replay clears this report.
+
+Managed and Advanced share account storage and the launcher lock. Each
+preset lists and reopens only its own conversations.

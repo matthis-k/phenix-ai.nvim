@@ -69,6 +69,15 @@ ask(22)
 client:respond_permission(22, nil)
 assert(sent[6].id == 22 and sent[6].result.outcome.outcome == "cancelled")
 
+-- Retiring a request invalidates callbacks from a still-open picker.
+local withdrawn
+client:on("permission.cancelled", function(event) withdrawn = event.request_id end)
+ask(23)
+receive({ jsonrpc = "2.0", method = "$/cancel_request", params = { requestId = 23 } })
+assert(withdrawn == 23)
+client:respond_permission(23, "allow", function(_, err) rejected = err end)
+assert(rejected.kind == "not_found" and #sent == 6)
+
 -- A permission request with no UI subscriber must fail closed.
 client:on("permission.requested", function() end)() -- remove a temporary listener
 -- Above retained listener is needed for later UI; remove it using isolated SDK.

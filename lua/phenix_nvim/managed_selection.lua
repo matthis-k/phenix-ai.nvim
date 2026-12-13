@@ -106,7 +106,7 @@ end
 
 -- Selecting an anonymous offer never reads a key or probes a keyed
 -- provider. Cancelling either route must leave the submitted draft intact.
-function M.choose(client, list_methods, select, callback, anonymous)
+function M.choose(client, list_methods, select, callback, anonymous, advanced)
   if not anonymous or #anonymous == 0 then
     choose_account(client, list_methods, select, callback)
     return
@@ -118,7 +118,7 @@ function M.choose(client, list_methods, select, callback, anonymous)
       choices[#choices + 1] = accounts
     end
     select(choices, {
-      title = "Phenix chat",
+      title = advanced and "Phenix Advanced · project reads ask first" or "Phenix chat",
       prompt = "Choose where to send this conversation",
       format_item = function(item)
         if item == accounts then return "Choose a verified account  (:Phenix auth to add a key)" end
