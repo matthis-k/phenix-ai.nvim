@@ -5,7 +5,15 @@
   strategy = "generic";
   strategyOptions = { };
   checkHints = { };
-  prebuildTargets = [ ];
+  prebuildTargets = [
+    ".#default"
+    ".#phenix-ai-nvim-managed"
+    ".#phenix-ai-nvim-openai-api"
+    ".#phenix-ai-nvim-p1-auth"
+    ".#phenix-ai-nvim-fbp-review"
+    ".#phenix-ai-nvim-fbp-managed"
+    ".#phenix-ai-nvim-fbp-advanced"
+  ];
   cache = {
     keyPrefix = "phenix-ai-nvim-checks";
     keyFiles = [ "flake.lock" ];
