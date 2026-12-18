@@ -54,7 +54,9 @@
     "phenix-ai-fbp": {
       "inputs": {
         "nixpkgs": "nixpkgs_2",
-        "phenix-flake-ci": "phenix-flake-ci"
+        "phenix-flake-ci": [
+          "phenix-flake-ci"
+        ]
       },
       "locked": {
         "lastModified": 1797140959,
@@ -73,17 +75,16 @@
     },
     "phenix-flake-ci": {
       "locked": {
-        "lastModified": 1793272695,
-        "narHash": "sha256-mv/D5BkrE51dfmjQdNSae4AoA+TmGxoIxQSngt8m/hw=",
+        "lastModified": 1797505046,
+        "narHash": "sha256-XEO9GsTNuHADGs86lmMd2uojXTV33/GMVkOfr1cKTl0=",
         "owner": "matthis-k",
         "repo": "phenix-flake-ci",
-        "rev": "e83c6029afc0140a242ae8240dbff6efe5979725",
+        "rev": "32493b9a57c7923dc43fa721259b1b19e87a055a",
         "type": "github"
       },
       "original": {
         "owner": "matthis-k",
         "repo": "phenix-flake-ci",
-        "rev": "e83c6029afc0140a242ae8240dbff6efe5979725",
         "type": "github"
       }
     },
@@ -94,7 +95,8 @@
           "nixpkgs"
         ],
         "phenix-ai": "phenix-ai",
-        "phenix-ai-fbp": "phenix-ai-fbp"
+        "phenix-ai-fbp": "phenix-ai-fbp",
+        "phenix-flake-ci": "phenix-flake-ci"
       }
     }
   },

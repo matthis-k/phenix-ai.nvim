@@ -1,0 +1,17 @@
+name: "Phenix AI Neovim CI (pull request)"
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  flake-checks:
+    uses: matthis-k/phenix-flake-ci/.github/workflows/flake-dag-staged.yml@32493b9a57c7923dc43fa721259b1b19e87a055a
+    with:
+      config: "ci/flake-check-config.nix"
+      library_ref: "32493b9a57c7923dc43fa721259b1b19e87a055a"

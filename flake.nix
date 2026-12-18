@@ -5,8 +5,12 @@
     # Retain the existing runtime until FBP restores the ACP package contract.
     phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
-    phenix-ai-fbp.url = "github:matthis-k/phenix-ai/7bdcae415f4a1912d477f1e7a45a282c193156e1";
+    phenix-ai-fbp = {
+      url = "github:matthis-k/phenix-ai/7bdcae415f4a1912d477f1e7a45a282c193156e1";
+      inputs.phenix-flake-ci.follows = "phenix-flake-ci";
+    };
     nixpkgs.follows = "phenix-ai/nixpkgs";
+    phenix-flake-ci.url = "github:matthis-k/phenix-flake-ci";
   };
 
   outputs =
@@ -15,9 +19,17 @@
       nixpkgs,
       phenix-ai,
       phenix-ai-fbp,
+      phenix-flake-ci,
       ...
     }:
     let
+      checkConfig = import ./ci/flake-check-config.nix;
+      flakeCiWorkflows = phenix-flake-ci.lib.mkFlakeCiWorkflows {
+        ci = checkConfig.ci;
+        configPath = "ci/flake-check-config.nix";
+        libraryRef = phenix-flake-ci.rev;
+        name = "Phenix AI Neovim CI";
+      };
       systems = [
         "x86_64-linux"
         "aarch64-linux"
@@ -26,6 +38,7 @@
       hasFbp = system: phenix-ai-fbp.packages ? ${system} && phenix-ai-fbp.packages.${system} ? phenix-agent;
     in
     {
+      lib.flakeCiWorkflows = flakeCiWorkflows;
       packages = forAllSystems (
         system:
         let
@@ -185,6 +198,14 @@
           p1Plugin = self.packages.${system}.default;
         in
         {
+          workflow-trusted = pkgs.runCommand "phenix-ai-nvim-workflow-trusted" { } ''
+            diff -u ${pkgs.writeText "flake-ci-trusted.yml" flakeCiWorkflows.trusted} ${./.github/workflows/flake-ci-trusted.yml}
+            touch $out
+          '';
+          workflow-pr = pkgs.runCommand "phenix-ai-nvim-workflow-pr" { } ''
+            diff -u ${pkgs.writeText "flake-ci-pr.yml" flakeCiWorkflows.pullRequest} ${./.github/workflows/flake-ci-pr.yml}
+            touch $out
+          '';
           # Fast syntax-only gate, independent of Basic runtime/Cargo products.
           # Run first on PRs so malformed Lua tests do not fail only after a
           # costly full Nix integration build.
