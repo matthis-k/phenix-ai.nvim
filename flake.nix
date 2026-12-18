@@ -2,10 +2,10 @@
   description = "Phenix AI Neovim client";
 
   inputs = {
-    # Retain the existing runtime until FBP restores the ACP package contract.
-    phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
-    # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
-    phenix-ai-fbp.url = "github:matthis-k/phenix-ai/7bdcae415f4a1912d477f1e7a45a282c193156e1";
+    # Checkpoint 0: all clients consume the last mutually verified ACP runtime
+    # until FBP restores the production package contract (#1497).
+    phenix-ai.url = "github:matthis-k/phenix-ai/dbfe3476f50e7e84cfc2defd1d7bfc9c16cfcfa8";
+    phenix-ai-fbp.follows = "phenix-ai";
     nixpkgs.follows = "phenix-ai/nixpkgs";
   };
 
