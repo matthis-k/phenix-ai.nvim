@@ -1,7 +1,7 @@
 {
   schemaVersion = 1;
   system = "x86_64-linux";
-  shardCount = 5;
+  shardCount = 6;
   strategy = "generic";
   strategyOptions = { };
   checkHints = {
