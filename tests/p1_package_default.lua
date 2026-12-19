@@ -3,8 +3,8 @@
 local config = require("phenix_nvim.config")
 local defaults = config.get()
 assert(defaults.backend == "p1", "packaged Basic must select the P1 backend")
-assert(type(defaults.command) == "string"
-  and defaults.command:match("/bin/phenix%-basic%-acp$"),
+local expected = assert(os.getenv("PHENIX_P1_BIN"), "missing expected Basic ACP path")
+assert(defaults.command == expected,
   "packaged Basic must launch its pinned ACP product")
 local front = require("phenix_nvim")
 front.setup({ auto_connect = false })

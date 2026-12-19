@@ -196,6 +196,7 @@
           pkgs = nixpkgs.legacyPackages.${system};
           source = pkgs.lib.cleanSource ./.;
           p1Plugin = self.packages.${system}.default;
+          basicAcpBin = "${phenix-ai.packages.${system}.phenix-basic-acp}/bin/phenix-basic-acp";
         in
         {
           workflow-trusted = pkgs.runCommand "phenix-ai-nvim-workflow-trusted" { } ''
@@ -275,8 +276,7 @@
               set -euo pipefail
               defaultPlugin="${self.packages.${system}.default}"
               test ! -e "$defaultPlugin/lua/phenix.so"
-              grep -F 'backend = "p1"' "$defaultPlugin/lua/phenix_nvim/config.lua"
-              grep -F '/bin/phenix-basic-acp' "$defaultPlugin/lua/phenix_nvim/config.lua"
+              export PHENIX_P1_BIN="${basicAcpBin}"
               export HOME="$TMPDIR/home"
               export XDG_STATE_HOME="$TMPDIR/state"
               mkdir -p "$HOME" "$XDG_STATE_HOME"
@@ -339,10 +339,9 @@
               export XDG_CONFIG_HOME="$TMPDIR/config"
               mkdir -p "$HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME"
               export PHENIX_BASIC_SQLITE_PATH="$TMPDIR/basic.sqlite"
-              export PHENIX_P1_BIN="${phenix-ai.packages.${system}.phenix-basic-acp}/bin/phenix-basic-acp"
+              export PHENIX_P1_BIN="${basicAcpBin}"
               test -x "$PHENIX_P1_BIN"
               test ! -e "${p1Plugin}/lua/phenix.so"
-              grep -F 'backend = "p1"' "${p1Plugin}/lua/phenix_nvim/config.lua"
               test "$(cat ${p1Plugin}/share/phenix-ai.nvim/phenix-ai-revision)" = \
                 ${pkgs.lib.escapeShellArg (phenix-ai.rev or "dirty")}
               nvim --headless -u NONE \
