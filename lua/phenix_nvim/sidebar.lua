@@ -1,4 +1,5 @@
 local config = require("phenix_nvim.config")
+local auth_ui = require("phenix_nvim.ui.auth")
 local state = require("phenix_nvim.state")
 local runtime = require("phenix_nvim.runtime")
 local compose = require("phenix_nvim.compose.buffer")
@@ -423,6 +424,8 @@ local function primary_state(tab)
 end
 
 local function create_surface(host_win, surface_state, metadata)
+  -- :Phenix can open the first chat before the user calls setup().
+  transcript_controller.start()
   next_surface_id = next_surface_id + 1
   metadata = metadata or {}
   local surface = {
@@ -762,6 +765,7 @@ vim.api.nvim_create_autocmd("WinEnter", {
   group = group,
   callback = function()
     local win = vim.api.nvim_get_current_win()
+    if auth_ui.restoring_focus(win) then return end
     local surface = surface_for_window(win)
     if surface == nil or surface.closing then
       M.reconcile()

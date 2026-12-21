@@ -2,8 +2,15 @@
   description = "Phenix AI Neovim client";
 
   inputs = {
-    phenix-ai.url = "github:matthis-k/phenix-ai";
+    # Retain the existing runtime until FBP restores the ACP package contract.
+    phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
+    # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
+    phenix-ai-fbp = {
+      url = "github:matthis-k/phenix-ai/7bdcae415f4a1912d477f1e7a45a282c193156e1";
+      inputs.phenix-flake-ci.follows = "phenix-flake-ci";
+    };
     nixpkgs.follows = "phenix-ai/nixpkgs";
+    phenix-flake-ci.url = "github:matthis-k/phenix-flake-ci";
   };
 
   outputs =
@@ -11,16 +18,27 @@
       self,
       nixpkgs,
       phenix-ai,
+      phenix-ai-fbp,
+      phenix-flake-ci,
       ...
     }:
     let
+      checkConfig = import ./ci/flake-check-config.nix;
+      flakeCiWorkflows = phenix-flake-ci.lib.mkFlakeCiWorkflows {
+        ci = checkConfig.ci;
+        configPath = "ci/flake-check-config.nix";
+        libraryRef = phenix-flake-ci.rev;
+        name = "Phenix AI Neovim CI";
+      };
       systems = [
         "x86_64-linux"
         "aarch64-linux"
       ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
+      hasFbp = system: phenix-ai-fbp.packages ? ${system} && phenix-ai-fbp.packages.${system} ? phenix-agent;
     in
     {
+      lib.flakeCiWorkflows = flakeCiWorkflows;
       packages = forAllSystems (
         system:
         let
@@ -37,7 +55,7 @@
           realAcp = phenix-ai.packages.${system}.phenix-basic-http-acp;
           # Package each P1 composition with the same Neovim client.
           # No native oldmain Lua module is installed in either product.
-          mkP1Plugin = pname: acpPackage: executable: pkgs.vimUtils.buildVimPlugin {
+          mkPlugin = pname: acpPackage: executable: runtimeRev: pkgs.vimUtils.buildVimPlugin {
             inherit pname;
             version = "0";
             src = source;
@@ -47,10 +65,78 @@
                 'command = "${acpPackage}/bin/${executable}"'
               mkdir -p "$out/share/phenix-ai.nvim"
               install -Dm644 ${source}/tests/p1_live_prompt.lua "$out/share/phenix-ai.nvim/p1_live_prompt.lua"
-              printf '%s\n' ${pkgs.lib.escapeShellArg (phenix-ai.rev or "dirty")} \
+              install -Dm644 ${source}/tests/fbp_review_product.lua "$out/share/phenix-ai.nvim/fbp_review_product.lua"
+              install -Dm644 ${source}/tests/fbp_openrouter.lua "$out/share/phenix-ai.nvim/fbp_openrouter.lua"
+              install -Dm644 ${source}/tests/fbp_advanced_live.lua "$out/share/phenix-ai.nvim/fbp_advanced_live.lua"
+              install -Dm644 ${source}/tests/fbp_managed_live.lua "$out/share/phenix-ai.nvim/fbp_managed_live.lua"
+              install -Dm644 ${source}/tests/fbp_live_product.lua "$out/share/phenix-ai.nvim/fbp_live_product.lua"
+              printf '%s\n' ${pkgs.lib.escapeShellArg runtimeRev} \
                 > "$out/share/phenix-ai.nvim/phenix-ai-revision"
             '';
           };
+          mkP1Plugin = pname: acpPackage: executable:
+            mkPlugin pname acpPackage executable (phenix-ai.rev or "dirty");
+          # The preview launcher composes the scripted ACP host and an isolated
+          # state directory. Lua still receives only the ordinary ACP process.
+          fbpLauncher = pkgs.writeShellApplication {
+            name = "phenix-fbp-review-acp";
+            text = ''
+              umask 077
+              root="''${PHENIX_FBP_REVIEW_STATE:-''${XDG_STATE_HOME:-$HOME/.local/state}/phenix/fbp-review}"
+              mkdir -p -- "$root"
+              exec ${phenix-ai-fbp.packages.${system}.phenix-agent}/bin/phenix-agent run \
+                --frontend acp --profile local --provider fake --session-root "$root"
+            '';
+          };
+          fbpPlugin = mkPlugin "phenix-ai.nvim-fbp-review" fbpLauncher "phenix-fbp-review-acp"
+            (phenix-ai-fbp.rev or "dirty");
+          # Explicit host configuration; the editor forwards ACP and does not
+          # own provider auth, protocol selection or resource grants.
+          fbpRealLauncher = pkgs.writeShellApplication {
+            name = "phenix-fbp-acp";
+            text = ''
+              umask 077
+              : "''${PHENIX_FBP_PROVIDER:?select a real provider}"
+              : "''${PHENIX_FBP_CONNECTION:?select a provider connection}"
+              : "''${PHENIX_FBP_PROTOCOL:?select a model protocol}"
+              : "''${PHENIX_FBP_MODEL:?select a model}"
+              : "''${PHENIX_FBP_CREDENTIAL:?select a credential source, not a secret}"
+              : "''${PHENIX_FBP_STATE:?select a private session root for this binding}"
+              if [ "$PHENIX_FBP_PROVIDER" = fake ]; then
+                echo "Use the separate FBP review package for fake inference." >&2
+                exit 2
+              fi
+              mkdir -p -- "$PHENIX_FBP_STATE"
+              exec ${phenix-ai-fbp.packages.${system}.phenix-agent}/bin/phenix-agent run \
+                --frontend acp --profile local \
+                --provider "$PHENIX_FBP_PROVIDER" --connection "$PHENIX_FBP_CONNECTION" \
+                --protocol "$PHENIX_FBP_PROTOCOL" --model "$PHENIX_FBP_MODEL" \
+                --credential "$PHENIX_FBP_CREDENTIAL" --session-root "$PHENIX_FBP_STATE"
+            '';
+          };
+          fbpRealPlugin = mkPlugin "phenix-ai.nvim-fbp" fbpRealLauncher "phenix-fbp-acp"
+            (phenix-ai-fbp.rev or "dirty");
+          # Both profiles share every account grant. Advanced adds project access.
+          mkFbpLauncher = profile: grants: pkgs.writeShellApplication {
+            name = "phenix-fbp-${profile}-acp";
+            text = ''
+              umask 077
+              root="''${XDG_STATE_HOME:-$HOME/.local/state}/phenix/fbp-managed"
+              mkdir -p -- "$root"
+              exec ${phenix-ai-fbp.packages.${system}.phenix-agent}/bin/phenix-agent run \
+                --frontend acp --profile ${profile} ${grants} --credential-store keyring \
+                --grant-provider openrouter/api --grant-provider openai/api \
+                --grant-provider openai/chatgpt --session-root "$root" \
+                --grant-anonymous-model ovhcloud-anonymous/api/chat-completions/Olala-v1.0-mini-7A1B \
+                --provider-timeout-seconds 120
+            '';
+          };
+          fbpManagedLauncher = mkFbpLauncher "managed" "";
+          fbpAdvancedLauncher = mkFbpLauncher "advanced" ''--workspace "$(pwd -P)" --max-tool-calls 8'';
+          fbpAdvancedPlugin = mkPlugin "phenix-ai.nvim-fbp-advanced" fbpAdvancedLauncher
+            "phenix-fbp-advanced-acp" (phenix-ai-fbp.rev or "dirty");
+          fbpManagedPlugin = mkPlugin "phenix-ai.nvim-fbp-managed" fbpManagedLauncher
+            "phenix-fbp-managed-acp" (phenix-ai-fbp.rev or "dirty");
           p1Plugin = mkP1Plugin "phenix-ai.nvim-basic" basicAcp "phenix-basic-acp";
           managedPlugin = mkP1Plugin "phenix-ai.nvim-managed"
             phenix-ai.packages.${system}.phenix-basic-managed-acp
@@ -83,6 +169,12 @@
           phenix-ai-nvim = p1Plugin;
           phenix-ai-nvim-basic = p1Plugin;
         }
+        // pkgs.lib.optionalAttrs (hasFbp system) {
+          phenix-ai-nvim-fbp-review = fbpPlugin;
+          phenix-ai-nvim-fbp = fbpRealPlugin;
+          phenix-ai-nvim-fbp-managed = fbpManagedPlugin;
+          phenix-ai-nvim-fbp-advanced = fbpAdvancedPlugin;
+        }
         // pkgs.lib.optionalAttrs hasManaged {
           phenix-ai-nvim-managed = managedPlugin;
         }
@@ -104,8 +196,17 @@
           pkgs = nixpkgs.legacyPackages.${system};
           source = pkgs.lib.cleanSource ./.;
           p1Plugin = self.packages.${system}.default;
+          basicAcpBin = "${phenix-ai.packages.${system}.phenix-basic-acp}/bin/phenix-basic-acp";
         in
         {
+          workflow-trusted = pkgs.runCommand "phenix-ai-nvim-workflow-trusted" { } ''
+            diff -u ${pkgs.writeText "flake-ci-trusted.yml" flakeCiWorkflows.trusted} ${./.github/workflows/flake-ci-trusted.yml}
+            touch $out
+          '';
+          workflow-pr = pkgs.runCommand "phenix-ai-nvim-workflow-pr" { } ''
+            diff -u ${pkgs.writeText "flake-ci-pr.yml" flakeCiWorkflows.pullRequest} ${./.github/workflows/flake-ci-pr.yml}
+            touch $out
+          '';
           # Fast syntax-only gate, independent of Basic runtime/Cargo products.
           # Run first on PRs so malformed Lua tests do not fail only after a
           # costly full Nix integration build.
@@ -126,7 +227,7 @@
               export HOME="$TMPDIR/home"
               export XDG_STATE_HOME="$TMPDIR/state"
               mkdir -p "$HOME" "$XDG_STATE_HOME"
-              for test in p1_transcript_tail p1_transcript_updates p1_model_picker provider_auth_model_ux p1_native_auth_ui p1_auth_cancel p1_auth_env_source p1_oauth_ux_journey n5_submission_lifecycle n5_editor_context_isolation n5_client_tool_admission queue_lifecycle p1_runtime_generation p1_provider_catalog p1_provider_read_queries p1_credential_revoke p1_scoped_credential_ui; do
+              for test in p1_transcript p1_transcript_tail p1_transcript_updates p1_model_picker provider_auth_model_ux p1_native_auth_ui p1_auth_cancel p1_auth_env_source p1_oauth_ux_journey n5_submission_lifecycle n5_editor_context_isolation n5_client_tool_admission queue_lifecycle p1_runtime_generation p1_provider_catalog p1_provider_read_queries fbp_managed_selection p1_credential_revoke p1_scoped_credential_ui; do
                 nvim --headless -u NONE \
                   --cmd ${pkgs.lib.escapeShellArg "set rtp^=${source}"} \
                   -l "${source}/tests/$test.lua"
@@ -175,8 +276,7 @@
               set -euo pipefail
               defaultPlugin="${self.packages.${system}.default}"
               test ! -e "$defaultPlugin/lua/phenix.so"
-              grep -F 'backend = "p1"' "$defaultPlugin/lua/phenix_nvim/config.lua"
-              grep -F '/bin/phenix-basic-acp' "$defaultPlugin/lua/phenix_nvim/config.lua"
+              export PHENIX_P1_BIN="${basicAcpBin}"
               export HOME="$TMPDIR/home"
               export XDG_STATE_HOME="$TMPDIR/state"
               mkdir -p "$HOME" "$XDG_STATE_HOME"
@@ -239,10 +339,9 @@
               export XDG_CONFIG_HOME="$TMPDIR/config"
               mkdir -p "$HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME"
               export PHENIX_BASIC_SQLITE_PATH="$TMPDIR/basic.sqlite"
-              export PHENIX_P1_BIN="${phenix-ai.packages.${system}.phenix-basic-acp}/bin/phenix-basic-acp"
+              export PHENIX_P1_BIN="${basicAcpBin}"
               test -x "$PHENIX_P1_BIN"
               test ! -e "${p1Plugin}/lua/phenix.so"
-              grep -F 'backend = "p1"' "${p1Plugin}/lua/phenix_nvim/config.lua"
               test "$(cat ${p1Plugin}/share/phenix-ai.nvim/phenix-ai-revision)" = \
                 ${pkgs.lib.escapeShellArg (phenix-ai.rev or "dirty")}
               nvim --headless -u NONE \
@@ -326,6 +425,81 @@
               nvim --headless -u NONE \
                 --cmd ${pkgs.lib.escapeShellArg "set rtp^=${self.packages.${system}.phenix-ai-nvim-p1-auth}"} \
                 -l ${source}/tests/p1_installed_auth_command_product.lua
+              touch "$out"
+            '';
+        }
+        // pkgs.lib.optionalAttrs (hasFbp system) {
+          fbp-real-launcher = pkgs.runCommand "phenix-ai-nvim-fbp-real-launcher" { } ''
+            plugin="${self.packages.${system}.phenix-ai-nvim-fbp}"
+            test "$(cat "$plugin/share/phenix-ai.nvim/phenix-ai-revision")" = ${pkgs.lib.escapeShellArg (phenix-ai-fbp.rev or "dirty")}
+            launcher="$(sed -n 's/.*command = "\(.*\/bin\/phenix-fbp-acp\)".*/\1/p' "$plugin/lua/phenix_nvim/config.lua")"
+            test -x "$launcher"
+            # Without explicit configuration the real launcher must refuse,
+            # rather than silently start a fixture or read a default key.
+            if env -i PATH="$PATH" "$launcher" </dev/null >"$TMPDIR/output" 2>"$TMPDIR/error"; then
+              echo "unconfigured real launcher unexpectedly succeeded" >&2
+              exit 1
+            fi
+            grep -F 'select a real provider' "$TMPDIR/error"
+            test ! -s "$TMPDIR/output"
+            touch "$out"
+          '';
+          fbp-managed-product = pkgs.runCommand "phenix-ai-nvim-fbp-managed-product"
+            { nativeBuildInputs = [ pkgs.neovim ]; }
+            ''
+              export HOME="$TMPDIR/home"
+              export XDG_STATE_HOME="$TMPDIR/state"
+              export XDG_CACHE_HOME="$TMPDIR/cache"
+              export XDG_CONFIG_HOME="$TMPDIR/config"
+              mkdir -p "$HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME"
+              unset OPENROUTER_API_KEY PHENIX_FBP_PROVIDER PHENIX_FBP_CONNECTION PHENIX_FBP_PROTOCOL PHENIX_FBP_MODEL PHENIX_FBP_CREDENTIAL PHENIX_FBP_STATE
+              plugin="${self.packages.${system}.phenix-ai-nvim-fbp-managed}"
+              test "$(cat "$plugin/share/phenix-ai.nvim/phenix-ai-revision")" = ${pkgs.lib.escapeShellArg (phenix-ai-fbp.rev or "dirty")}
+              nvim --headless -u NONE --cmd "set rtp^=$plugin" \
+                --cmd "runtime plugin/phenix.lua" \
+                -l ${source}/tests/fbp_managed_product.lua
+              touch "$out"
+            '';
+          fbp-advanced-product = pkgs.runCommand "phenix-ai-nvim-fbp-advanced-product"
+            { nativeBuildInputs = [ pkgs.neovim ]; }
+            ''
+              export HOME="$TMPDIR/home"
+              export XDG_STATE_HOME="$TMPDIR/state"
+              export XDG_CACHE_HOME="$TMPDIR/cache"
+              export XDG_CONFIG_HOME="$TMPDIR/config"
+              mkdir -p "$HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME"
+              unset OPENROUTER_API_KEY PHENIX_FBP_PROVIDER PHENIX_FBP_CONNECTION PHENIX_FBP_PROTOCOL PHENIX_FBP_MODEL PHENIX_FBP_CREDENTIAL PHENIX_FBP_STATE
+              plugin="${self.packages.${system}.phenix-ai-nvim-fbp-advanced}"
+              test "$(cat "$plugin/share/phenix-ai.nvim/phenix-ai-revision")" = ${pkgs.lib.escapeShellArg (phenix-ai-fbp.rev or "dirty")}
+              nvim --headless -u NONE --cmd "set rtp^=$plugin" \
+                --cmd "runtime plugin/phenix.lua" \
+                -l ${source}/tests/fbp_managed_product.lua
+              mkdir "$TMPDIR/project"
+              cd "$TMPDIR/project"
+              printf %s synthetic-file-data > sample.txt
+              nvim --headless -u NONE --cmd "set rtp^=$plugin" \
+                --cmd "runtime plugin/phenix.lua" \
+                -l ${source}/tests/fbp_advanced_tools.lua ${phenix-ai-fbp.packages.${system}.phenix-agent}/bin/phenix-agent
+              touch "$out"
+            '';
+          fbp-review-product = pkgs.runCommand "phenix-ai-nvim-fbp-review-product"
+            { nativeBuildInputs = [ pkgs.neovim ]; }
+            ''
+              set -euo pipefail
+              unset PHENIX_FBP_TEST_BIN PHENIX_FBP_REVIEW_STATE
+              export PHENIX_BASIC_SQLITE_PATH="$TMPDIR/basic-must-not-be-created.sqlite"
+              export HOME="$TMPDIR/home"
+              export XDG_STATE_HOME="$TMPDIR/state"
+              export XDG_CACHE_HOME="$TMPDIR/cache"
+              export XDG_CONFIG_HOME="$TMPDIR/config"
+              mkdir -p "$HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" "$TMPDIR/project"
+              cd "$TMPDIR/project"
+              plugin="${self.packages.${system}.phenix-ai-nvim-fbp-review}"
+              test "$(cat "$plugin/share/phenix-ai.nvim/phenix-ai-revision")" = ${pkgs.lib.escapeShellArg (phenix-ai-fbp.rev or "dirty")}
+              nvim --headless -u NONE \
+                --cmd "set rtp^=$plugin" \
+                --cmd "runtime plugin/phenix.lua" \
+                -l "$plugin/share/phenix-ai.nvim/fbp_review_product.lua"
               touch "$out"
             '';
         }

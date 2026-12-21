@@ -103,3 +103,92 @@ The runtime exclusively owns sessions, graph execution, model/provider catalogs,
 `nix flake check -L` validates the installed P1 default and Basic ACP product. The product acceptance covers real Neovim chat, two turns with tool calls, resource links, failure/retry of a missing ACP executable and replay of SQLite-journal history. Unit tests cover request/permission validation and callback lifetime. No oldmain code path is exercised or shipped.
 
 See [the client roadmap](spec/p1-p2-client-roadmap.md), [P1 SDK contract](spec/p1-client-sdk.md) and [runtime management issue #891](https://github.com/matthis-k/phenix-ai/issues/891). Advanced agent, MCP client-contributed capabilities and A2UI negotiation are additive later work, not alternative P1 backends.
+
+## Isolated FBP editor preview
+
+On x86_64 Linux the optional `phenix-ai-nvim-fbp-review` artifact exercises the
+real FBP ACP executable with a deterministic local provider. It does not replace
+Basic or the existing authenticated product. Use the usual `:Phenix new`,
+compose/send, and `:Phenix session load <id>` flow. Restart/replay uses the same
+project directory. The default preview state lives under
+`$XDG_STATE_HOME/phenix/fbp-review` (or `~/.local/state/phenix/fbp-review`);
+use a distinct `PHENIX_FBP_REVIEW_STATE` per simultaneous preview process.
+
+This is for validating the editor/runtime boundary without network credentials or
+workspace writes. The preview does not claim model switching, session discovery,
+or the old interactive Auth and OAuth workflows.
+
+### Real FBP inference
+
+The separately packaged `phenix-ai-nvim-fbp` client starts the same FBP runtime
+with an explicitly configured provider, connection, protocol, model, credential
+source and private session root. For anonymous access:
+
+```sh
+export PHENIX_FBP_PROVIDER=ovhcloud-anonymous
+export PHENIX_FBP_CONNECTION=api
+export PHENIX_FBP_PROTOCOL=chat-completions
+export PHENIX_FBP_MODEL=Olala-v1.0-mini-7A1B
+export PHENIX_FBP_CREDENTIAL=anonymous
+export PHENIX_FBP_STATE="$HOME/.local/state/phenix/fbp-ovhcloud"
+```
+
+For OpenRouter, select `openrouter`, an exact compatible model and
+`PHENIX_FBP_CREDENTIAL=env:OPENROUTER_API_KEY`; export the actual key separately.
+Use a distinct private state directory for each binding. The credential
+variable holds a source specifier, never a secret. The installed real launcher
+refuses missing configuration and never selects a mock. No tool grants are
+implicit. In-editor provider selection, login and model switching still require
+the FBP ACP capability contracts; this launch configuration is not that UI.
+
+
+### Managed FBP conversations
+
+The `phenix-ai-nvim-fbp-managed` package needs no provider environment
+variables. Use `:Phenix new`, enter a prompt, then run `:Phenix send`.
+Choose the destination for this chat.
+
+- Select **ovhcloud-anonymous** to use the remote Olala model without a key.
+  The provider receives your prompt and chat history. Use non-sensitive text.
+- For ChatGPT, unlock your desktop Secret Service, run `:Phenix auth`, select
+  **openai** and **Sign in with ChatGPT**, and finish in the browser on the
+  same machine. Choose the verified **chatgpt** account and a listed model.
+  The launcher supports one ChatGPT registration per account directory.
+- For OpenRouter or OpenAI API billing, run `:Phenix auth` and enter a key.
+  Unlock your desktop Secret Service so Phenix can store the verified key. Select
+  **Choose a verified account**, your account, then a compatible model.
+  Your provider can charge for inference.
+
+Cancel the picker to keep your draft. Start a new chat to change models.
+The launcher grants no local tools. Run `:Phenix session select` in the
+same project to open a saved conversation, or `:Phenix session load <id>`
+if you know its ID. Phenix checks the project and model before replay.
+Replacing or clearing a key prevents loading chats from the previous
+enrollment. Re-enter keys from earlier previews. Old unbound journals
+cannot be resumed.
+
+The launcher keeps plaintext chats in `$XDG_STATE_HOME/phenix/fbp-managed`
+or `~/.local/state/phenix/fbp-managed`. Only one process can own this
+directory at a time. Both FBP presets share this account registry. The older
+default launcher has separate credentials.
+
+### Advanced FBP on Linux
+
+Select `phenix-ai-nvim-fbp-advanced` for the P2 harness. Start Neovim in
+the project directory. Follow the same authentication and chat steps as
+managed FBP. Select a model that supports function calls. Try asking it to
+read a specific file and summarize it.
+
+- Check the provider, root and file before choosing **Allow once**. Enter
+  defaults to **Deny**. Closing a request also declines it.
+- Approved file contents and listings go to the provider and remain in
+  plaintext chat history. Each new read needs a fresh decision.
+- The model sees 12 recent completed turns, can search this chat's older
+  messages and gets up to eight tool calls per turn. It has no write or
+  command grant. Review interrupted reads before continuing.
+- Use `:Phenix capabilities` for the active harness and `:Phenix usage` for
+  the last completed live turn. Token counts are the last provider report,
+  with `?` for missing values. Replay clears this report.
+
+Managed and Advanced share account storage and the launcher lock. Each
+preset lists and reopens only its own conversations.

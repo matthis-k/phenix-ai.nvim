@@ -15,6 +15,36 @@ local function nullish(value)
   return value == nil or value == vim.NIL
 end
 
+-- Only project known facts. A provider can omit either count, especially
+-- on tool continuations. Never synthesize zero usage from an absent report.
+-- Future extensions may contribute more tools. A capability description
+-- never grants permission to run one.
+local function advanced_tools(tools)
+  if type(tools) ~= "table" or not vim.islist(tools) then return false end
+  local seen = {}
+  for _, name in ipairs(tools) do
+    if type(name) ~= "string" or not name:match("^[%w_%.%-]+$") or seen[name] then return false end
+    seen[name] = true
+  end
+  return seen["history-search"] and seen["workspace-list"] and seen["workspace-read"]
+end
+
+local function count(value)
+  if type(value) == "number" and value >= 0 and value <= 9007199254740991
+    and value % 1 == 0 then return value end
+end
+
+local function turn_report(value)
+  local meta = type(value._meta) == "table" and value._meta or {}
+  local turn = meta["io.github.matthis-k.phenix-ai/turn"]
+  if type(turn) ~= "table" or not count(turn.toolCalls) or not count(turn.failedTools)
+    or turn.failedTools > turn.toolCalls then return end
+  return {
+    tool_calls = turn.toolCalls, failed_tools = turn.failedTools,
+    last_input_tokens = count(turn.lastInputTokens), last_output_tokens = count(turn.lastOutputTokens),
+  }
+end
+
 function M.new(options)
   options = options or {}
   local command = options.command or "phenix-basic-acp"
@@ -134,6 +164,17 @@ function Backend:_response(frame)
     end
     return
   end
+  if frame.method == "$/cancel_request" then
+    local id = type(frame.params) == "table" and frame.params.requestId
+    local pending = self.permission_requests[id]
+    if pending then
+      self.permission_requests[id] = nil
+      for _, listener in pairs(self.subscribers) do
+        listener({ type = "permission.cancelled", request_id = id, session_id = pending.session_id })
+      end
+    end
+    return
+  end
   if frame.method == "session/request_permission" and frame.id ~= nil then
     local request = frame.params or {}
     if type(request.sessionId) ~= "string"
@@ -238,7 +279,9 @@ function Backend:_response(frame)
         AuthenticationRequired = "The selected account is not authenticated; use :Phenix auth",
         RemoteRevocationUnconfirmed = "Credentials removed locally; remote sign-out could not be confirmed",
       }
-      if frame.error.code == -32602 and provider_code ~= nil then
+      if frame.error.code == -32603 and provider_code == "Unavailable" then
+        message = "Provider unavailable, rate limited or timed out. Your prompt is still in the compose buffer."
+      elseif frame.error.code == -32602 and provider_code ~= nil then
         message = safe_provider_messages[provider_code]
       elseif frame.error.code == -32602 and message == "Invalid params" then
         message = "Phenix rejected the request parameters; verify the selected runtime preset and retry"
@@ -305,7 +348,8 @@ function Backend:start(callback)
   end
   self.job = job
   self:_request("initialize", {
-    protocolVersion = 1, clientCapabilities = vim.empty_dict(),
+    protocolVersion = 1,
+    clientCapabilities = { _meta = { ["io.github.matthis-k.phenix-ai/liveUserMessage"] = true } },
   }, function(value, err)
     if err then self:_fail(err); return end
     if not value or value.protocolVersion ~= 1 then
@@ -313,15 +357,47 @@ function Backend:start(callback)
       return
     end
     local caps = value.agentCapabilities or {}
+    local meta = type(caps._meta) == "table" and caps._meta or {}
+    local managed = meta["io.github.matthis-k.phenix-ai/modelSelection"] == true
+    local advanced = meta["io.github.matthis-k.phenix-ai/advanced"]
+    if advanced ~= nil and (not managed or type(advanced) ~= "table"
+      or advanced.environment ~= "project" or advanced.approval ~= "once"
+      or not count(advanced.contextTurns) or advanced.contextTurns < 1
+      or not advanced_tools(advanced.tools))
+    then
+      self:_fail(error_value("Unsupported Advanced profile", "protocol"))
+      return
+    end
+    local anonymous = managed and meta["io.github.matthis-k.phenix-ai/anonymousModels"] or {}
+    if type(anonymous) ~= "table" or not vim.islist(anonymous) then
+      self:_fail(error_value("Invalid anonymous model offers", "protocol"))
+      return
+    end
+    for _, offer in ipairs(anonymous) do
+      if type(offer) ~= "table" or offer.anonymous ~= true or vim.tbl_count(offer) ~= 5 then
+        self:_fail(error_value("Invalid anonymous model offer", "protocol"))
+        return
+      end
+      for _, key in ipairs({ "provider_id", "connection_id", "protocol_id", "model_id" }) do
+        if type(offer[key]) ~= "string" or offer[key] == "" or offer[key]:find("[%c%s]") then
+          self:_fail(error_value("Invalid anonymous model identity", "protocol"))
+          return
+        end
+      end
+    end
     self.features = {
       session_operations = {
         new = true,
+        list = type(caps.sessionCapabilities) == "table" and type(caps.sessionCapabilities.list) == "table",
         load = caps.loadSession == true,
         send = true,
         cancel = true,
       },
       -- Runtime control operations are not yet published by the P1 ACP host.
-      management = { models = false, model_selection = false },
+      management = { models = false, model_selection = false,
+        managed_session_selection = managed, anonymous_models = vim.deepcopy(anonymous),
+        advanced = advanced and { environment = advanced.environment, approval = advanced.approval,
+          context_turns = advanced.contextTurns, tools = vim.deepcopy(advanced.tools) } or nil },
     }
     self.state = "ready"
     local waiting = self.waiting
@@ -687,7 +763,9 @@ function Backend:call(op, args, callback)
       -- only OAuth sign-out. Neither import nor revoke can be inferred from
       -- membership in a provider's declared catalog.
       local accounts = value.profiles ~= nil and value.profiles or { value }
-      if type(accounts) ~= "table" or #accounts == 0 or #accounts > 64 then
+      if type(accounts) ~= "table" or #accounts > 64
+        or (#accounts == 0 and #(self.features.management.anonymous_models or {}) == 0)
+      then
         finish(callback, nil, error_value("Invalid credential capability", "protocol"))
         return
       end
@@ -770,7 +848,9 @@ function Backend:call(op, args, callback)
           -- prose. Even a malformed error.message may echo the submitted key.
           finish(callback, nil, {
             kind = err.kind, code = err.code, provider_code = err.provider_code,
-            message = "Phenix credential operation rejected",
+            message = err.provider_code == "AuthenticationRequired" and "Provider rejected the key. Check it in :Phenix auth."
+              or err.provider_code == "Unavailable" and "Check the provider connection and unlock your desktop keyring."
+              or "Phenix credential operation rejected",
           })
         end
         return
@@ -853,13 +933,46 @@ function Backend:call(op, args, callback)
       finish(callback, { selected = updated.selected }, nil)
     end)
   elseif op == "sessions.new" then
-    self:_request("session/new", { cwd = self.cwd, mcpServers = {} },
+    local params = { cwd = self.cwd, mcpServers = {} }
+    if args.selection ~= nil then
+      if self.features.management.managed_session_selection ~= true then
+        finish(callback, nil, error_value("Managed model selection is not granted", "denied"))
+        return
+      end
+      params._meta = { ["io.github.matthis-k.phenix-ai/modelSelection"] = args.selection }
+    elseif self.features.management.managed_session_selection == true then
+      finish(callback, nil, error_value("Select an account and model first", "invalid_input"))
+      return
+    end
+    self:_request("session/new", params,
       function(value, err)
         if value and type(value.sessionId) == "string" then
           self:_catalog(value.sessionId, value.configOptions)
         end
         finish(callback, value and { session_id = value.sessionId } or nil, err)
       end)
+  elseif op == "sessions.list" then
+    self:_request("session/list", { cwd = self.cwd, cursor = args.cursor }, function(value, err)
+      if err then finish(callback, nil, err); return end
+      if type(value) ~= "table" or type(value.sessions) ~= "table" or not vim.islist(value.sessions)
+        or (not nullish(value.nextCursor) and (type(value.nextCursor) ~= "string" or value.nextCursor == ""))
+      then
+        finish(callback, nil, error_value("Invalid session list", "protocol")); return
+      end
+      local sessions = {}
+      for _, item in ipairs(value.sessions) do
+        if type(item) ~= "table" or type(item.sessionId) ~= "string" or item.sessionId == ""
+          or item.sessionId:find("[%c]") or item.cwd ~= self.cwd
+          or (not nullish(item.title) and (type(item.title) ~= "string" or item.title:find("[%c]")))
+        then
+          finish(callback, nil, error_value("Invalid session metadata", "protocol")); return
+        end
+        sessions[#sessions + 1] = {
+          session_id = item.sessionId, title = not nullish(item.title) and item.title or item.sessionId,
+        }
+      end
+      finish(callback, { sessions = sessions, next_cursor = not nullish(value.nextCursor) and value.nextCursor or nil }, nil)
+    end)
   elseif op == "sessions.load" then
     self:_request("session/load", {
       cwd = self.cwd, sessionId = args.session_id, mcpServers = {},
@@ -874,7 +987,9 @@ function Backend:call(op, args, callback)
       sessionId = args.session_id,
       prompt = args.content or { { type = "text", text = args.text } },
     }, function(value, err)
-      finish(callback, value and { stop_reason = value.stopReason } or nil, err)
+      local result = value and { stop_reason = value.stopReason } or nil
+      if result and result.stop_reason == "end_turn" then result.turn = turn_report(value) end
+      finish(callback, result, err)
     end)
   elseif op == "sessions.cancel" then
     for id, pending in pairs(self.permission_requests) do

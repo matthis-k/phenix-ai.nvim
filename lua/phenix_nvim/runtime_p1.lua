@@ -2,18 +2,19 @@
 -- State is a projection of ACP journal updates, never an agent state store.
 local Client = require("phenix_client")
 local ACP = require("phenix_client.acp")
+local Config = require("phenix_nvim.config")
 local Transcript = require("phenix_client.transcript")
 local auth_ui = require("phenix_nvim.ui.auth")
 
 local M = {}
 local state = {
-  enabled = false,
   connection = "disconnected",
   client = nil,
-  config = {},
   error = nil,
   active = nil,
   known = {},
+  turns = {},
+  permissions = {},
   -- Monotone local intent sequence: late session/new or session/load results
   -- may be observed but cannot replace a newer user-selected active session.
   active_revision = 0,
@@ -23,6 +24,18 @@ local state = {
   pending = {},
   waiting = {},
 }
+
+local function dismiss_permission(id)
+  local entry = state.permissions[id]
+  state.permissions[id] = nil
+  if entry and entry.dialog and entry.dialog.close then entry.dialog.close() end
+end
+
+local function dismiss_session(session)
+  for id, entry in pairs(state.permissions) do
+    if not session or entry.session == session then dismiss_permission(id) end
+  end
+end
 
 local function emit(kind, value)
   local callbacks = {}
@@ -73,12 +86,17 @@ local function connected(callback)
   end
 end
 
+local function resolved_config()
+  -- Packaged commands are usable before explicit frontend setup. Use the
+  -- same installed defaults as setup rather than an independent PATH fallback.
+  return state.config or Config.get()
+end
+
 function M.active()
-  return state.enabled
+  return resolved_config().backend == "p1"
 end
 
 function M.configure(config)
-  state.enabled = config.backend == "p1"
   state.config = config
 end
 
@@ -106,9 +124,9 @@ function M.connect(callback)
   state.connection = "connecting"
   state.error = nil
   emit("status", M.status())
-  local config = state.config
+  local config = resolved_config()
   local client = Client.new(ACP.new({
-    command = config.command or "phenix-basic-acp",
+    command = config.command,
     args = config.args or {},
     cwd = vim.fn.getcwd(),
   }))
@@ -116,23 +134,33 @@ function M.connect(callback)
   client:on("connection.failed", function(event)
     if state.client ~= client then return end
     state.connection = "failed"
+    dismiss_session()
     state.error = event.error or { kind = "transport", message = "Phenix disconnected" }
     emit("status", M.status())
+  end)
+  client:on("permission.cancelled", function(event)
+    if state.client == client then dismiss_permission(event.request_id) end
   end)
   client:on("permission.requested", function(event)
     if state.client ~= client then return end
     -- Neovim owns the dialog; the ACP response is restricted to the
     -- request and choices supplied by Phenix.
+    local entry = { session = event.session_id }
+    state.permissions[event.request_id] = entry
     vim.schedule(function()
-      if state.client ~= client then return end
-      require("phenix_nvim.interaction").acp_permission(event, function(option_id)
-        if state.client ~= client then return end
+      if state.client ~= client or state.permissions[event.request_id] ~= entry then return end
+      local function respond(option_id)
+        if state.client ~= client or state.permissions[event.request_id] ~= entry then return end
+        state.permissions[event.request_id] = nil
         client:respond_permission(event.request_id, option_id, function(_, err)
           if err and err.kind ~= "not_found" then
             vim.notify(err.message or tostring(err), vim.log.levels.ERROR)
           end
         end)
-      end)
+      end
+      local ok, dialog = pcall(require("phenix_nvim.interaction").acp_permission, event, respond)
+      if not ok then respond(nil)
+      elseif type(dialog) == "table" then entry.dialog = dialog end
     end)
   end)
   client:on("models.changed", function(event)
@@ -176,6 +204,8 @@ function M.disconnect()
   state.active = nil
   state.active_revision = state.active_revision + 1
   state.known = {}
+  state.turns = {}
+  dismiss_session()
   state.replay_revision = {}
   state.projection = Transcript.new()
   if client then client:close() end
@@ -189,7 +219,7 @@ function M.new_session(callback)
   local revision = state.active_revision
   connected(function(client, err)
     if err then if callback then callback(nil, err) end; return end
-    client:new_session(function(result, problem)
+    local function settled(result, problem)
       if retired_reply(client, callback) then return end
       if not problem and result then
         if revision == state.active_revision then state.active = result.session_id end
@@ -197,7 +227,24 @@ function M.new_session(callback)
         emit("status", M.status())
       end
       if callback then callback(result, problem) end
-    end)
+    end
+    local capabilities = client:capabilities() or {}
+    if (capabilities.management or {}).managed_session_selection == true then
+      require("phenix_nvim.managed_selection").choose(
+        client, M.list_authentication_methods, auth_ui.select,
+        function(selection, problem)
+          if retired_reply(client, callback) then return end
+          if revision ~= state.active_revision then
+            settled(nil, { kind = "superseded", message = "A newer session selection replaced this one" })
+          elseif problem then
+            settled(nil, problem)
+          else
+            client:new_selected_session(selection, settled)
+          end
+        end, capabilities.management.anonymous_models, capabilities.management.advanced)
+    else
+      client:new_session(settled)
+    end
   end)
 end
 
@@ -226,6 +273,7 @@ function M.resume_session(session_id, callback)
       else
         if revision == state.active_revision then state.active = session_id end
         state.known[session_id] = true
+        state.turns[session_id] = nil
       end
       emit("sessions", state.projection:session_state())
       emit("status", M.status())
@@ -251,14 +299,43 @@ function M.activate_session(session_id, callback)
 end
 
 function M.list_sessions(callback)
-  -- ACP v1 cannot enumerate persisted sessions. This list is restricted to
-  -- IDs returned by Phenix during this connection, not a persistence query.
-  local sessions = {}
-  for id in pairs(state.known) do
-    sessions[#sessions + 1] = { session_id = id, title = id }
-  end
-  table.sort(sessions, function(a, b) return a.session_id < b.session_id end)
-  if callback then callback({ sessions = sessions, partial = true }, nil) end
+  connected(function(client, err)
+    if err then callback(nil, err); return end
+    local capabilities = client:capabilities() or {}
+    local sessions = {}
+    if (capabilities.session_operations or {}).list ~= true then
+      -- Older hosts only expose IDs seen on this connection.
+      for id in pairs(state.known) do
+        sessions[#sessions + 1] = { session_id = id, title = id }
+      end
+      table.sort(sessions, function(a, b) return a.session_id < b.session_id end)
+      callback({ sessions = sessions, partial = true }, nil)
+      return
+    end
+    local cursors, ids = {}, {}
+    local function page(cursor)
+      client:list_sessions(cursor, function(value, failure)
+        if retired_reply(client, callback) then return end
+        if failure then callback(nil, failure); return end
+        for _, item in ipairs(value.sessions) do
+          if ids[item.session_id] then
+            callback(nil, { kind = "protocol", message = "Repeated session ID" }); return
+          end
+          ids[item.session_id] = true
+          sessions[#sessions + 1] = item
+        end
+        if not value.next_cursor then
+          callback({ sessions = sessions, partial = false }, nil)
+        elseif cursors[value.next_cursor] then
+          callback(nil, { kind = "protocol", message = "Repeated session cursor" })
+        else
+          cursors[value.next_cursor] = true
+          page(value.next_cursor)
+        end
+      end)
+    end
+    page(nil)
+  end)
 end
 
 function M.close_session(_, callback)
@@ -310,8 +387,25 @@ function M.prompt(session_id, segments, callback)
   end
   connected(function(client, problem)
     if problem then if callback then callback(nil, problem) end; return end
+    local before = state.projection:sequence(session_id)
+    local revision = state.replay_revision[session_id]
     client:send_content(session_id, content, function(result, send_error)
       if retired_reply(client, callback) then return end
+      dismiss_session(session_id)
+      if state.replay_revision[session_id] == revision and result and result.stop_reason == "end_turn" then
+        state.turns[session_id] = vim.deepcopy(result.turn)
+      end
+      local notice
+      if send_error then
+        notice = send_error.provider_code == "Unavailable" and "Provider unavailable. Turn interrupted."
+          or "Turn failed."
+      elseif result and result.stop_reason == "cancelled" then
+        notice = "Turn cancelled."
+      end
+      if notice and state.replay_revision[session_id] == revision
+        and state.projection:interrupt(session_id, before, notice) then
+        emit("sessions", state.projection:session_state())
+      end
       if callback then callback(result, send_error) end
     end)
   end)
@@ -319,6 +413,7 @@ end
 
 function M.cancel_active()
   if not state.active or not state.client then return end
+  dismiss_session(state.active)
   state.client:cancel(state.active, function(_, err)
     if err then vim.notify(err.message or tostring(err), vim.log.levels.ERROR) end
   end)
@@ -357,6 +452,8 @@ function M.capabilities(callback)
     local view = {
       backend = "p1",
       transport = "acp-v1",
+      harness = (offered.management or {}).advanced and "advanced" or nil,
+      last_turn = vim.deepcopy(state.turns[state.active]),
       session_id = state.active,
       session_operations = vim.deepcopy(offered.session_operations or {}),
       management = vim.deepcopy(offered.management or {}),

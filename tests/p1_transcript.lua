@@ -57,4 +57,50 @@ assert(model.rebuild(snapshot2) ~= nil)
 assert(not adapter:apply({ type = "session.updated", session_id = "s1",
   update = { sessionUpdate = "unknown", content = {type = "text", text="x"} } }))
 assert(adapter:session("s1").through_sequence == 5)
+for _, value in ipairs({ "one", "two" }) do
+  update("standard-acp", "user_message_chunk", { content = { type = "text", text = value } })
+  update("standard-acp", "agent_message_chunk", { content = { type = "text", text = "answer " } })
+  update("standard-acp", "agent_message_chunk", { content = { type = "text", text = value } })
+end
+local standard = assert(model.rebuild(adapter:session("standard-acp")))
+local hydrated = {}
+for _, key in ipairs(standard.order) do
+  local node = standard.nodes[key]
+  hydrated[#hydrated + 1] = { node.role, node.text }
+end
+assert(vim.deep_equal(hydrated, {
+  { "user", "one" }, { "assistant", "answer one" },
+  { "user", "two" }, { "assistant", "answer two" },
+}), vim.inspect(hydrated))
 print("P1 ACP notifications project into existing rich transcript model")
+
+-- Only the unmatched admission echo can be replaced. A later turn and its
+-- assistant text must stay intact across a failed attempt and cold replay.
+local function chunk(kind, value, meta)
+  update("retry", kind .. "_message_chunk", { content = { type = "text", text = value }, _meta = meta })
+end
+assert(not adapter:interrupt("retry", 0, "missing"))
+chunk("user", "greet")
+local live = assert(model.rebuild(adapter:session("retry")))
+assert(adapter:interrupt("retry", 0, "Turn failed."))
+assert(model.sync(live, adapter:session("retry")))
+assert(#live.order == 1 and live.nodes[live.order[1]].kind == "diagnostic")
+chunk("user", "greet")
+chunk("agent", "answer")
+chunk("agent", "Interrupted turn 0\nPrompt: greet", { ["io.github.matthis-k.phenix-ai/recovery"] = true })
+assert(model.sync(live, adapter:session("retry")))
+assert(#live.order == 4 and live.nodes[live.order[2]].role == "user")
+assert(live.nodes[live.order[3]].text == "answer")
+assert(live.nodes[live.order[4]].kind == "diagnostic")
+local before = adapter:sequence("retry")
+chunk("user", "again")
+chunk("agent", "partial")
+assert(adapter:interrupt("retry", before, "Turn cancelled."))
+local rebuilt = assert(model.rebuild(adapter:session("retry")))
+assert(#rebuilt.order == 7 and rebuilt.nodes[rebuilt.order[6]].text == "partial")
+assert(rebuilt.nodes[rebuilt.order[7]].message == "Turn cancelled.")
+local buffer = require("phenix_nvim.transcript.buffer")
+buffer.render_projection(rebuilt)
+local lines = vim.api.nvim_buf_get_lines(buffer.ensure(), 0, -1, false)
+assert(vim.tbl_contains(lines, "Prompt: greet") and vim.tbl_contains(lines, "answer"))
+print("Interrupted attempts stay separate from completed and partial answers")
