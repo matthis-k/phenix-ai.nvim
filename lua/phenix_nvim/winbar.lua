@@ -1,4 +1,5 @@
 local runtime = require("phenix_nvim.runtime")
+local session_title = require("phenix_nvim.session_title")
 
 local M = {}
 local attached = {}
@@ -65,17 +66,14 @@ local function execution(status, surface)
 end
 
 local function session_label(status, surface)
-  if surface ~= nil and surface.session_id ~= nil and surface.session_id ~= status.session_id then
-    return short(surface.session_id, 18)
+  local id = status.session_id
+  if surface ~= nil then
+    id = surface.session_id
   end
-  if status.title ~= nil and status.title ~= "" then
-    return short(status.title, 28)
+  if id == nil then
+    return nil
   end
-  local id = surface and surface.session_id or status.session_id
-  if id ~= nil then
-    return short(id, 18)
-  end
-  return nil
+  return short(session_title.title(id), 28)
 end
 
 local function model_label(status, surface)

@@ -176,12 +176,8 @@ function M.execute(options)
   end
   if command == "session" then
     local subcommand = table.remove(args, 1)
-    if subcommand == "load" and #args == 1 then
-      actions.load_session(args[1])
-      return
-    end
     if #args ~= 0 then
-      usage("Usage: Phenix session <new|close|select|load <id>>")
+      usage("Usage: Phenix session <new|close|select|load>")
       return
     end
     if subcommand == "new" then
@@ -192,11 +188,11 @@ function M.execute(options)
       actions.close_session()
       return
     end
-    if subcommand == "select" then
+    if subcommand == "select" or subcommand == "load" then
       actions.choose_session()
       return
     end
-    usage("Usage: Phenix session <new|close|select|load <id>>")
+    usage("Usage: Phenix session <new|close|select|load>")
     return
   end
 

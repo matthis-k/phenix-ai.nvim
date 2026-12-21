@@ -2,6 +2,7 @@ local config = require("phenix_nvim.config")
 local auth_ui = require("phenix_nvim.ui.auth")
 local state = require("phenix_nvim.state")
 local runtime = require("phenix_nvim.runtime")
+local session_title = require("phenix_nvim.session_title")
 local compose = require("phenix_nvim.compose.buffer")
 local transcript = require("phenix_nvim.transcript.buffer")
 local transcript_controller = require("phenix_nvim.transcript.controller")
@@ -659,6 +660,9 @@ function M.bind_session(session_id, surface)
   end
   surface.state.session_id = session_id
   surface.session_id = session_id
+  if session_id ~= nil then
+    session_title.title(session_id)
+  end
   transcript_controller.bind(surface.transcript_key, session_id)
   sync_surface(surface)
   return surface

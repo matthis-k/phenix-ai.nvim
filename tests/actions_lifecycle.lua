@@ -238,6 +238,7 @@ util.input_secret = original_input_secret
 -- A delayed session picker must not resume a session on a replacement connection.
 local sessions = require("phenix_nvim.sessions")
 sessions.choose()
+assert(vim.deep_equal(items, { "session 1" }), "session picker must show titles, not identifiers")
 local superseded_session_items, superseded_session_pick = items, picked
 sessions.choose()
 superseded_session_pick(superseded_session_items[1])
@@ -255,6 +256,7 @@ status("connecting")
 status("ready")
 picked(items[1])
 assert(resume_calls == 1)
+assert(select_options.prompt == "Phenix sessions")
 
 -- Repeating send without editing must not dispatch the same compose revision twice.
 local compose = require("phenix_nvim.compose.buffer")
