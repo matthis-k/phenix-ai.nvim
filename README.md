@@ -22,7 +22,7 @@ require("phenix_nvim").setup({ auto_connect = true })
 
 The Basic package supplies its exact ACP executable without needing a PATH lookup. Editor presentation overrides such as `side`, `width` and `compose_height` are permitted. The client must not configure Phenix's credentials, process environment, state store, graph, logging policy or execution limits.
 
-Use `:Phenix new` to open a chat, write into the compose window, and press Enter in normal mode or write the buffer to submit. The transcript, tool activity, multiple Neovim chat surfaces and status projection are rendered by the existing client UI. `:Phenix session load <id>` restores a durable session from the runtime's journal. `:Phenix cancel` requests cancellation, and `:Phenix capabilities` displays capabilities advertised by the connected runtime.
+Use `:Phenix new` to open a chat, write into the compose window, and press Enter in normal mode or write the buffer to submit. The transcript, tool activity, multiple Neovim chat surfaces and status projection are rendered by the existing client UI. `:Phenix session load` or `:Phenix session select` opens a picker of saved session titles (currently `session 1`, `session 2`, and so on) and restores the selected durable session from the runtime's journal. Session identifiers stay internal to the client. `:Phenix cancel` requests cancellation, and `:Phenix capabilities` displays capabilities advertised by the connected runtime.
 
 Model identity is read from ACP session configuration; `:Phenix model` selects from currently authorized runtime choices. The opt-in OpenAI API preset supports `:Phenix auth` for the specifically admitted profile. The default Basic preset remains scripted and its provider management can be metadata-only. Session listing is partial (sessions known to this connection). The combined P1 auth package provides a separately authorized ChatGPT OAuth connection; this does not establish a particular ChatGPT subscription entitlement. Full cross-provider routing, arbitrary account switching, client-side tool admission, logs, and image prompts remain unsupported and must not fall back to a legacy client. Text and resource-link prompts are supported.
 
@@ -109,7 +109,7 @@ See [the client roadmap](spec/p1-p2-client-roadmap.md), [P1 SDK contract](spec/p
 On x86_64 Linux the optional `phenix-ai-nvim-fbp-review` artifact exercises the
 real FBP ACP executable with a deterministic local provider. It does not replace
 Basic or the existing authenticated product. Use the usual `:Phenix new`,
-compose/send, and `:Phenix session load <id>` flow. Restart/replay uses the same
+compose/send, and `:Phenix session load` flow. Restart/replay uses the same
 project directory. The default preview state lives under
 `$XDG_STATE_HOME/phenix/fbp-review` (or `~/.local/state/phenix/fbp-review`);
 use a distinct `PHENIX_FBP_REVIEW_STATE` per simultaneous preview process.
@@ -161,8 +161,8 @@ Choose the destination for this chat.
 
 Cancel the picker to keep your draft. Start a new chat to change models.
 The launcher grants no local tools. Run `:Phenix session select` in the
-same project to open a saved conversation, or `:Phenix session load <id>`
-if you know its ID. Phenix checks the project and model before replay.
+same project to open a saved conversation from the session-title picker.
+Phenix checks the project and model before replay.
 Replacing or clearing a key prevents loading chats from the previous
 enrollment. Re-enter keys from earlier previews. Old unbound journals
 cannot be resumed.

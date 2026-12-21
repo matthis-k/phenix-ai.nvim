@@ -70,7 +70,7 @@ Preserve the current frontend components and have them consume Phenix queries, a
 | Chat and transcript | Session updates, answer and tool events | Submit prompt, cancel turn | ACP v1; adapter `phenix_client.transcript` translates to existing rich renderer |
 | Provider / model / thinking picker | Authorized providers, variants, effective selection | Set selected model or thinking level | Read-only model binding from #892; mutations require #891 |
 | Routing editor | Rules, effective route and revision | Update route with revision check | After model management |
-| Session picker | Owned sessions, metadata, current session | New, load, activate and close | ACP v1 supports new/load. `:Phenix session load <id>` allows durable reload; local picker is incomplete |
+| Session picker | Owned sessions, metadata, current session | New, load, activate and close | ACP v1 supports new/load. `:Phenix session load` uses a display-title picker for durable reload; local picker is incomplete |
 | Authentication dialogs | Provider authentication methods and status | Supply secret or initiate external flow | Requires #891 |
 | Tool approval and progress | Call and authorization requests, progress | Approve, reject, cancel | Progress via ACP; approvals require runtime support |
 | Editor references and attachments | Current Neovim selection, editor context | Send user-approved content blocks | P1 only supports text and resource links |

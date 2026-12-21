@@ -68,11 +68,19 @@ for _, prompt in ipairs({ first, second }) do
 end
 local id = assert(surface.session_id)
 frontend.disconnect()
-vim.cmd("Phenix session load " .. id)
+local original_select = vim.ui.select
+local picked = false
+vim.ui.select = function(items, opts, cb)
+  assert(opts.prompt == "Phenix sessions" and #items == 1 and items[1] == "session 1")
+  picked = true
+  cb(items[1])
+end
+vim.cmd("Phenix session load")
 wait("could not restore both turns without duplicating a user prompt", function()
   surface = sidebar.current_surface() or surface
-  return surface.session_id == id and seen(first) and seen(second)
+  return picked and surface.session_id == id and seen(first) and seen(second)
 end)
+vim.ui.select = original_select
 vim.fn.jobstart = start_job
 local expected_start = { argv = expected_argv, cwd = vim.fn.getcwd() }
 assert(vim.deep_equal(starts, { expected_start, expected_start }),

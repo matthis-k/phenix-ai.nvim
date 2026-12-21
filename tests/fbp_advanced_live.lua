@@ -101,7 +101,7 @@ sidebar.close()
 runtime.disconnect()
 local select = vim.ui.select
 vim.ui.select = function(items, opts, cb)
-  assert(opts.prompt == "Phenix sessions" and #items == 1 and items[1].session_id == id)
+  assert(opts.prompt == "Phenix sessions" and #items == 1 and items[1] == "session 1")
   cb(items[1])
 end
 vim.cmd("Phenix session select")

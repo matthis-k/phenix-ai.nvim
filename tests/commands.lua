@@ -37,7 +37,6 @@ for _, name in ipairs({
   "new_session",
   "close_session",
   "choose_session",
-  "load_session",
   "new",
   "logs",
 }) do
@@ -166,13 +165,14 @@ assert(vim.tbl_contains(sessions, "close"))
 assert(vim.tbl_contains(sessions, "select"))
 assert(vim.tbl_contains(sessions, "load"))
 
-execute("session", "load", "s1")
-assert(calls[#calls].name == "load_session")
-assert(calls[#calls].args[1] == "s1")
-local before_bad_load = #calls
 execute("session", "load")
+assert(calls[#calls].name == "choose_session")
+local before_bad_load = #calls
+execute("session", "load", "s1")
 execute("session", "load", "s1", "extra")
-assert(#calls == before_bad_load, "session load requires exactly one id")
+assert(#calls == before_bad_load, "session load must not accept session identifiers")
+execute("session", "select", "s1")
+assert(#calls == before_bad_load, "session select must not accept session identifiers")
 
 for name, original in pairs(originals) do
   actions[name] = original

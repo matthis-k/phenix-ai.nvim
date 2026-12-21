@@ -1,5 +1,6 @@
 local disclosure = require("phenix_nvim.disclosure")
 local runtime = require("phenix_nvim.runtime")
+local session_title = require("phenix_nvim.session_title")
 local util = require("phenix_nvim.util")
 
 local M = {}
@@ -100,9 +101,15 @@ local function compact_summary(payload)
     return scalar(payload)
   end
   local source = type(payload.summary) == "table" and payload.summary or payload
+  local function display(key, value)
+    if key == "session_id" and type(value) == "string" then
+      value = session_title.title(value)
+    end
+    return scalar(value)
+  end
   local parts = {}
   for _, key in ipairs(summary_keys) do
-    local value = scalar(source[key])
+    local value = display(key, source[key])
     if value ~= nil and value ~= "" then
       table.insert(parts, key .. "=" .. value)
     end
@@ -111,7 +118,7 @@ local function compact_summary(payload)
     local keys = vim.tbl_keys(source)
     table.sort(keys, function(left, right) return tostring(left) < tostring(right) end)
     for _, key in ipairs(keys) do
-      local value = scalar(source[key])
+      local value = display(key, source[key])
       if value ~= nil then
         table.insert(parts, tostring(key) .. "=" .. value)
         if #parts == 3 then
@@ -286,7 +293,7 @@ local function scope_title(view)
     return "execution " .. view.execution_id
   end
   if view.session_id ~= nil then
-    return "session " .. view.session_id
+    return session_title.title(view.session_id)
   end
   return "all"
 end
@@ -359,7 +366,7 @@ local function render(view)
         execution_id = correlation.execution_id,
       }
     elseif correlation.session_id ~= nil then
-      local row = add_line(lines, "  ↳ session " .. correlation.session_id .. "  gd")
+      local row = add_line(lines, "  ↳ " .. session_title.title(correlation.session_id) .. "  gd")
       row_to_record[row] = id
       row_to_scope[row] = { session_id = correlation.session_id }
     end
@@ -652,7 +659,7 @@ function M.open(scope)
   if scope == "session" or scope == "execution" then
     session_id = runtime.active_session()
     if session_id == nil then
-      util.notify("No active Phenix session", vim.log.levels.WARN)
+      util.notify("No active Phenix session. Run :Phenix new or :Phenix session load.", vim.log.levels.WARN)
       return
     end
   end

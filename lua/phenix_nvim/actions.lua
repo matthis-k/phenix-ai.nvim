@@ -287,32 +287,13 @@ function M.close_session()
   end)
 end
 
-function M.load_session(session_id)
-  if type(session_id) ~= "string" or session_id == "" then
-    util.notify("Phenix session ID must not be empty", vim.log.levels.ERROR)
-    return
-  end
-  local surface = target_surface()
-  sessions.resume(session_id, function(result, err)
-    if err then
-      util.notify(err.message or vim.inspect(err), vim.log.levels.ERROR)
-      return
-    end
-    if surface then
-      sidebar.bind_session(session_id, surface)
-    end
-    return result
-  end)
-end
-
 function M.choose_session()
   local surface = target_surface()
-  sessions.choose(function(value, error)
+  sessions.choose(function(session_id, error)
     if error ~= nil then
       util.notify(vim.inspect(error), vim.log.levels.ERROR)
       return
     end
-    local session_id = value and (value.session_id or value.id)
     if surface ~= nil and session_id ~= nil then
       sidebar.bind_session(session_id, surface)
     end

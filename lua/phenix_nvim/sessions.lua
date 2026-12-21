@@ -1,4 +1,5 @@
 local runtime = require("phenix_nvim.runtime")
+local session_title = require("phenix_nvim.session_title")
 local util = require("phenix_nvim.util")
 
 local M = {}
@@ -48,23 +49,53 @@ function M.choose(callback)
       end
       return
     end
-    local sessions = result and (result.sessions or result) or {}
-    vim.ui.select(sessions, {
+    local source = result and (result.sessions or result) or {}
+    local sessions = {}
+    for _, item in ipairs(source) do sessions[#sessions + 1] = item end
+    if result and result.partial then
+      local seen = {}
+      for _, item in ipairs(sessions) do seen[item.session_id or item.id] = true end
+      for _, session_id in ipairs(session_title.ids()) do
+        if not seen[session_id] then
+          sessions[#sessions + 1] = { session_id = session_id }
+          seen[session_id] = true
+        end
+      end
+    end
+    if #sessions == 0 then
+      if callback ~= nil then
+        util.safe_call(callback, nil, nil)
+      else
+        util.notify("No saved Phenix sessions", vim.log.levels.INFO)
+      end
+      return
+    end
+    local choices, by_title = {}, {}
+    for _, item in ipairs(sessions) do
+      local session_id = item.session_id or item.id
+      if type(session_id) == "string" and session_id ~= "" then
+        local title = session_title.title(session_id)
+        choices[#choices + 1] = title
+        by_title[title] = session_id
+      end
+    end
+    vim.ui.select(choices, {
       prompt = "Phenix sessions",
-      format_item = function(item)
-        return item.title or item.session_id or item.id or vim.inspect(item)
-      end,
-    }, function(item)
+    }, function(title)
       if picker_generation ~= generation then
         return
       end
-      if item == nil then
+      local session_id = title ~= nil and by_title[title] or nil
+      if session_id == nil then
         util.safe_call(callback, nil, nil)
         return
       end
-      runtime.resume_session(item.session_id or item.id, function(value, resume_error)
+      runtime.resume_session(session_id, function(value, resume_error)
+        if picker_generation ~= generation then
+          return
+        end
         if callback ~= nil then
-          util.safe_call(callback, resume_error == nil and item or nil, resume_error)
+          util.safe_call(callback, resume_error == nil and session_id or nil, resume_error)
         elseif resume_error ~= nil then
           util.notify(vim.inspect(resume_error), vim.log.levels.ERROR)
         end
