@@ -627,6 +627,17 @@ load = function(view, append)
   runtime.logs(query_options(view), function(result, error)
     view.loading = false
     if error ~= nil then
+      if type(error) == "table" and error.kind == "unsupported" then
+        util.notify("Phenix logs are not available in this runtime.", vim.log.levels.WARN)
+        local buffer = view.buffer
+        if buffer ~= nil and vim.api.nvim_buf_is_valid(buffer) then
+          local win = vim.fn.bufwinid(buffer)
+          if win > 0 then
+            pcall(vim.api.nvim_win_close, win, true)
+          end
+        end
+        return
+      end
       util.notify(vim.inspect(error), vim.log.levels.ERROR)
       return
     end
