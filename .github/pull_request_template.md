@@ -8,6 +8,6 @@
 
 <!-- What did you check, on which revision, and what remains unverified? -->
 
-<!-- Release PRs only. Compare the candidate and final pins. Record evidence, decisions
-and follow-ups for affected IS, OUGHT and FUTURE claims.
+<!-- Root release PRs only. Record the documentation reconciliation for affected
+IS, OUGHT and FUTURE claims.
 https://github.com/matthis-k/phenix/blob/dev/CONTRIBUTING.md#reconcile-documentation -->

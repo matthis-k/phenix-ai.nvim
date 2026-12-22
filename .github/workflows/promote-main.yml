@@ -1,0 +1,30 @@
+# Manually fast-forward main to a verified dev commit.
+# https://github.com/matthis-k/phenix-flake-ci/blob/dev/docs/lifecycle.md#release
+name: Promote to main
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: dev commit to promote
+        required: true
+        type: string
+      dry_run:
+        description: Verify only; do not push
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    uses: matthis-k/phenix-flake-ci/.github/workflows/promote.yml@e43cbfac0dd1c81644721904b88c78f4b155cca5
+    with:
+      commit: ${{ inputs.commit }}
+      library_ref: e43cbfac0dd1c81644721904b88c78f4b155cca5
+      dry_run: ${{ inputs.dry_run }}
+      maintenance_output: pin-policy
+      pin_policy_command: ""
+    secrets:
+      promotion_token: ${{ secrets.PROMOTION_TOKEN }}

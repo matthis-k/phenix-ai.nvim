@@ -1,0 +1,40 @@
+# Lifecycle pin check; see https://github.com/matthis-k/phenix-flake-ci/blob/dev/docs/lifecycle.md#pin-check
+name: Pin policy
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pin-policy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pin-policy:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    name: Pin policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@a49548c11d9846ad46ecc0115273879b045f001c # v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            accept-flake-config = true
+
+      - name: Pin policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PHENIX_PIN_BASE: ${{ github.base_ref || github.ref_name }}
+        run: nix run .#pin-policy
