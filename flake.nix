@@ -23,12 +23,27 @@
       ...
     }:
     let
-      checkConfig = import ./ci/flake-check-config.nix;
-      flakeCiWorkflows = phenix-flake-ci.lib.mkFlakeCiWorkflows {
-        ci = checkConfig.ci;
-        configPath = "ci/flake-check-config.nix";
-        libraryRef = phenix-flake-ci.rev;
-        name = "Phenix AI Neovim CI";
+      # Both callers run on GitHub-hosted runners. The shared Tailscale builder
+      # backend needs tailnet credentials and grants this repository does not have.
+      mkWorkflow =
+        name: events:
+        phenix-flake-ci.lib.mkFlakeCiWorkflow {
+          ci.backend = "nix-dag";
+          configPath = "ci/flake-check-config.nix";
+          libraryRef = phenix-flake-ci.rev;
+          inherit name events;
+        };
+      flakeCiWorkflows = {
+        trusted = mkWorkflow "Phenix AI Neovim CI (trusted Nix)" {
+          pullRequest = false;
+          pushBranches = [ "main" ];
+          workflowDispatch = true;
+        };
+        pullRequest = mkWorkflow "Phenix AI Neovim CI (pull request)" {
+          pullRequest = true;
+          pushBranches = [ ];
+          workflowDispatch = false;
+        };
       };
       systems = [
         "x86_64-linux"
