@@ -284,6 +284,36 @@ local function sync_surface(surface)
   transcript.attach_window(surface.transcript_key, transcript_win)
   compose.attach_window(surface.state.compose, compose_win)
   winbar.attach(transcript_win, compose_win, surface)
+  local transcript_buffer = vim.api.nvim_win_get_buf(transcript_win)
+  local function prompt_insert()
+    if M.focus_compose(M.current_surface() or surface) ~= nil then
+      vim.cmd.startinsert()
+    end
+  end
+  for _, key in ipairs({
+    "i",
+    "I",
+    "a",
+    "A",
+    "o",
+    "O",
+    "s",
+    "S",
+    "C",
+    "R",
+    "c",
+    "cc",
+    "gI",
+    "gi",
+    "gR",
+    "<Insert>",
+  }) do
+    vim.keymap.set("n", key, prompt_insert, {
+      buf = transcript_buffer,
+      silent = true,
+      desc = "Type in the Phenix prompt",
+    })
+  end
   local function map_children(key, callback, description)
     for _, win in ipairs({ transcript_win, compose_win }) do
       vim.keymap.set("n", key, callback, {
