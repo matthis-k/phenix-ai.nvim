@@ -12,10 +12,10 @@ permissions:
 jobs:
   flake-checks:
     if: ${{ github.repository == 'matthis-k/phenix-ai.nvim' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main') }}
-    uses: matthis-k/phenix-flake-ci/.github/workflows/flake-nix-builders.yml@32493b9a57c7923dc43fa721259b1b19e87a055a
+    uses: matthis-k/phenix-flake-ci/.github/workflows/flake-nix-builders.yml@88b901b9ee491e973c982b797233c889c9150992
     with:
       config: "ci/flake-check-config.nix"
-      library_ref: "32493b9a57c7923dc43fa721259b1b19e87a055a"
+      library_ref: "88b901b9ee491e973c982b797233c889c9150992"
       worker_count: 4
       slots_per_worker: 2
     secrets:
