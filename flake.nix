@@ -6,7 +6,7 @@
     phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
     phenix-ai-fbp = {
-      url = "github:matthis-k/phenix-ai/78fe72093ab2a8b5e94e182524bbca201882a151";
+      url = "github:matthis-k/phenix-ai/5992e4ab1cbc101e40ab894dcf9e679ed311be2f";
       inputs.phenix-flake-ci.follows = "phenix-flake-ci";
     };
     nixpkgs.follows = "phenix-ai/nixpkgs";
@@ -39,6 +39,26 @@
     in
     {
       lib.flakeCiWorkflows = flakeCiWorkflows;
+      # Lifecycle pin check. Report-only until this flake takes nixpkgs from
+      # phenix-pins (rule 4); see phenix-flake-ci docs/lifecycle.md.
+      apps = forAllSystems (system: {
+        pin-policy = {
+          type = "app";
+          program = "${
+            phenix-flake-ci.lib.mkPinPolicyApp {
+              pkgs = nixpkgs.legacyPackages.${system};
+              owner = "matthis-k";
+              repoPattern = "^phenix";
+              checks = [
+                "branch"
+                "shared"
+              ];
+              mode = "report";
+              sharedInput = "phenix-pins";
+            }
+          }/bin/pin-policy";
+        };
+      });
       packages = forAllSystems (
         system:
         let

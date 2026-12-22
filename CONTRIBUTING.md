@@ -1,12 +1,7 @@
 # Contributing to phenix-ai.nvim
 
-See the [shared Phenix guide](https://github.com/matthis-k/phenix/blob/dev/CONTRIBUTING.md#from-report-to-acceptance)
-for reports and review. Search open and closed issues and PRs before filing.
-Use an issue for a bug or feature request. Describe the outcome you need.
-An example is enough to start.
-
-For a concrete change, branch from verified `dev` and target `dev` in the PR.
-Link relevant issues, explain what changed and report checks and gaps.
-Keep feedback on the same PR. See [integration and releases](https://github.com/matthis-k/phenix/blob/dev/CONTRIBUTING.md#work-in-parallel).
+Search open and closed issues and PRs before filing. Report bugs and feature
+requests as the [shared guide](https://github.com/matthis-k/phenix/blob/dev/CONTRIBUTING.md#from-report-to-acceptance) describes. For a concrete change, open a
+PR against `dev` following the [branch and pin lifecycle](https://github.com/matthis-k/phenix-flake-ci/blob/dev/docs/lifecycle.md).
 
 See [local guidance](AGENTS.md) for ownership and affected repositories.
