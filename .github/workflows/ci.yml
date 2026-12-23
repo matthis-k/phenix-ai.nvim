@@ -93,10 +93,10 @@ jobs:
       contents: read
       id-token: write
       actions: write
-    uses: matthis-k/phenix-flake-ci/.github/workflows/flake-nix-builders.yml@0788cf815bd4eee281a520ff1015d90e81fa494c
+    uses: matthis-k/phenix-flake-ci/.github/workflows/flake-nix-builders.yml@456baab56790ce8fbcfb720fd3b43defa0a014e1
     with:
       config: "ci/flake-check-config.nix"
-      library_ref: "0788cf815bd4eee281a520ff1015d90e81fa494c"
+      library_ref: "456baab56790ce8fbcfb720fd3b43defa0a014e1"
       worker_count: 4
       slots_per_worker: 2
       cache_max_store_size_linux: "4G"
@@ -109,10 +109,10 @@ jobs:
     name: "Build (untrusted)"
     permissions:
       contents: read
-    uses: matthis-k/phenix-flake-ci/.github/workflows/flake-dag-staged.yml@0788cf815bd4eee281a520ff1015d90e81fa494c
+    uses: matthis-k/phenix-flake-ci/.github/workflows/flake-dag-staged.yml@456baab56790ce8fbcfb720fd3b43defa0a014e1
     with:
       config: "ci/flake-check-config.nix"
-      library_ref: "0788cf815bd4eee281a520ff1015d90e81fa494c"
+      library_ref: "456baab56790ce8fbcfb720fd3b43defa0a014e1"
       cache_max_store_size_linux: "4G"
 
   checks:
