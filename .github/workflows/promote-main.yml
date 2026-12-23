@@ -24,7 +24,5 @@ jobs:
       commit: ${{ inputs.commit }}
       library_ref: e43cbfac0dd1c81644721904b88c78f4b155cca5
       dry_run: ${{ inputs.dry_run }}
-      maintenance_output: pin-policy
-      pin_policy_command: ""
     secrets:
       promotion_token: ${{ secrets.PROMOTION_TOKEN }}

@@ -56,7 +56,7 @@ Migration is complete only when the original UI uses the new SDK, shows runtime-
 
 `tests/p1_client_transport.lua` checks real JSON-RPC v1 request and notification shapes with a deterministic process mock.
 
-`tests/p1_client_product.lua` uses the packaged P1 Basic ACP executable to test model discovery, turns, text/resource-link input, and user/tool/assistant transcript replay after process restart. `tests/p1_model_picker.lua` and `tests/p1_transcript.lua` exercise the existing Neovim picker and renderer interfaces. GitHub workflow `p1-lua-client.yml` runs these checks. The suite also runs `tests/p1_ui_runtime.lua` for the shared runtime interface and `tests/p1_ui_product.lua` against the actual existing sidebar, picker and transcript, including a durable restart. It does not yet prove full common-feature parity.
+`tests/p1_client_product.lua` uses the packaged P1 Basic ACP executable to test model discovery, turns, text/resource-link input, and user/tool/assistant transcript replay after process restart. `tests/p1_model_picker.lua` and `tests/p1_transcript.lua` exercise the existing Neovim picker and renderer interfaces. The flake checks `lua-client` and `p1-product` run these tests. The suite also runs `tests/p1_ui_runtime.lua` for the shared runtime interface and `tests/p1_ui_product.lua` against the actual existing sidebar, picker and transcript, including a durable restart. It does not yet prove full common-feature parity.
 
 An official SDK-backed Rust Lua module may replace the narrow ACP transport if it reduces code and duplication. It belongs outside the Phenix plugin set. The Lua-facing methods and runtime authorization rules should remain unchanged.
 
