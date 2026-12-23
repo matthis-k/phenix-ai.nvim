@@ -6,7 +6,7 @@
     phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
     phenix-ai-fbp = {
-      url = "github:matthis-k/phenix-ai/c00aec9f3c91261f5bc0f55b26c2f8541d38ff87";
+      url = "github:matthis-k/phenix-ai/460dc0ebde2231f54dae9871368185ae9e54af01";
       inputs.phenix-flake-ci.follows = "phenix-flake-ci";
     };
     nixpkgs.follows = "phenix-ai/nixpkgs";
@@ -144,7 +144,7 @@
                 root="''${XDG_STATE_HOME:-$HOME/.local/state}/phenix/fbp-managed"
                 mkdir -p -- "$root"
                 exec ${phenix-ai-fbp.packages.${system}.phenix-agent}/bin/phenix-agent run \
-                  --frontend acp --profile ${profile} ${grants} --credential-store keyring \
+                  --frontend acp --profile ${profile} ${grants} --credential-store auto \
                   --grant-provider openrouter/api --grant-provider openai/api \
                   --grant-provider openai/chatgpt --session-root "$root" \
                   --grant-anonymous-model ovhcloud-anonymous/api/chat-completions/Olala-v1.0-mini-7A1B \
