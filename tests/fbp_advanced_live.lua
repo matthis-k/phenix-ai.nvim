@@ -33,9 +33,9 @@ ui.select = function(items, opts, cb)
     return
   end
   if opts.title == "Phenix Advanced · project reads ask first" then
-    assert(items[1].anonymous and not items[2].anonymous)
+    assert(items[1].anonymous and not items[#items].anonymous)
     selection = true
-    return cb(items[2])
+    return cb(items[#items])
   end
   return select_account(items, opts, cb)
 end

@@ -150,6 +150,10 @@ Choose the destination for this chat.
 
 - Select **ovhcloud-anonymous** to use the remote Olala model without a key.
   The provider receives your prompt and chat history. Use non-sensitive text.
+- Select **claude-code** to use Claude through your installed Claude Code. Run
+  `claude` in a terminal and sign in first; a Claude subscription works. Phenix
+  does not see that sign-in. If `ANTHROPIC_API_KEY` is set where Neovim starts,
+  Claude Code bills that key instead. Claude cannot read project files yet.
 - For ChatGPT, unlock your desktop Secret Service, run `:Phenix auth`, select
   **openai** and **Sign in with ChatGPT**, and finish in the browser on the
   same machine. Choose the verified **chatgpt** account and a listed model.

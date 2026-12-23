@@ -21,7 +21,7 @@ local ui = require("phenix_nvim.ui.auth")
 local select_provider = ui.select
 ui.select = function(items, opts, cb)
   if opts.title ~= "Phenix chat" then return select_account(items, opts, cb) end
-  assert(items[1].anonymous and not items[2].anonymous)
+  assert(items[1].provider_id == "ovhcloud-anonymous" and not items[#items].anonymous)
   opts.force_native = true
   return select_provider(items, opts, cb)
 end
@@ -53,7 +53,7 @@ vim.cmd("Phenix send")
 choose("q")
 assert(vim.api.nvim_get_current_buf() == buffer and draft() == greeting and not surface.session_id)
 vim.cmd("Phenix send")
-choose("2")
+choose("5")
 ui.select = select_provider
 wait("managed session was not bound to the sidebar", function() return surface.session_id end)
 local id = surface.session_id
