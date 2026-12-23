@@ -1,3 +1,5 @@
+# Keyring and live FBP journeys that need the runner's D-Bus or a secret.
+# The FBP product checks are flake checks, built by ci.yml.
 name: FBP real candidate
 on:
   pull_request:
@@ -47,12 +49,6 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@a49548c11d9846ad46ecc0115273879b045f001c
       - run: nix flake lock
-      - name: Verify installed mock journey and fail-closed real launcher
-        run: |
-          nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-review-product'
-          nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-real-launcher'
-          nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-managed-product'
-          nix build --no-update-lock-file --no-link '.#checks.x86_64-linux.fbp-advanced-product'
       - name: Verify browser sign-in cancellation and keyring operations in both presets
         run: |
           nix build --no-update-lock-file --out-link managed '.#phenix-ai-nvim-fbp-managed'

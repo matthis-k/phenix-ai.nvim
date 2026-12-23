@@ -30,7 +30,8 @@ jobs:
           runtime="$(nix build --no-link --print-out-paths 'github:matthis-k/phenix-ai/27e98c68b9e8ecb9638446a4c5e0b0f2681e2e98#phenix-agent')"
           export PHENIX_FBP_BIN="$runtime/bin/phenix-agent"
           test -x "$PHENIX_FBP_BIN"
-          export PHENIX_FBP_STATE="$(mktemp -d)"
+          PHENIX_FBP_STATE="$(mktemp -d)"
+          export PHENIX_FBP_STATE
           trap 'rm -rf "$PHENIX_FBP_STATE"' EXIT
           chmod 700 "$PHENIX_FBP_STATE"
           nix shell nixpkgs#neovim -c nvim --headless -u NONE --cmd "set rtp^=$PWD" -l tests/fbp_acp_product.lua
