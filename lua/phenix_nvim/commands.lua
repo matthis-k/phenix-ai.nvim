@@ -181,7 +181,7 @@ function M.execute(options)
       return
     end
     if subcommand == "new" then
-      actions.new_session()
+      actions.empty_session()
       return
     end
     if subcommand == "close" then

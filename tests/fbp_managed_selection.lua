@@ -67,7 +67,14 @@ local function origin() assert(not tree.open(), "focus must return to the editor
 -- Folders in a stable order, unknown connections by identifier.
 problems.openai = { provider_code = "AuthenticationRequired", message = "x" }
 open()
-assert(text():match("ChatGPT/.*Claude Code/.*OpenRouter/.*unknown / somewhere/"), text())
+assert(text():match("Ready to use.*Claude Code/.*OpenRouter/.*unknown / somewhere/.*Sign in to use.*ChatGPT/"),
+  text())
+-- The selection starts at a usable provider, and skips headings.
+assert(vim.api.nvim_get_current_line():find("Claude Code", 1, true), vim.api.nvim_get_current_line())
+for _ = 1, 9 do tree.press("j") end
+assert(vim.api.nvim_get_current_line():find("ChatGPT", 1, true))
+tree.press("k")
+assert(vim.api.nvim_get_current_line():find("unknown", 1, true))
 shows("not signed in")
 shows("2 models")
 

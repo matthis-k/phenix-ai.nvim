@@ -276,6 +276,22 @@ function M.new_session(callback)
   create_session(target_surface(), callback)
 end
 
+---Show an empty chat. A host that fixes a model per conversation creates it
+---on the first send or with `:Phenix model`, so opening one asks nothing.
+function M.empty_session()
+  local surface = target_surface()
+  runtime.leave_session(function(left, problem)
+    if problem ~= nil then
+      util.notify(problem.message or vim.inspect(problem), vim.log.levels.ERROR)
+    elseif not left then
+      create_session(surface)
+    elseif surface ~= nil then
+      sidebar.bind_session(nil, surface)
+      sidebar.focus_compose(surface)
+    end
+  end)
+end
+
 function M.close_session()
   local surface = target_surface()
   local session_id = surface and surface.session_id or runtime.active_session()

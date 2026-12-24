@@ -133,7 +133,7 @@ function M.choose(client, choice, callback)
       label = offer.model_id, value = { selection = vim.deepcopy(offer), label = offer.model_id },
       current = same_model(offer, choice.current),
     }
-    folder.detail = count(folder.entries) .. ", no Phenix sign-in"
+    folder.detail = count(folder.entries)
   end
 
   local function refresh() if view then view.refresh() end end
@@ -162,7 +162,7 @@ function M.choose(client, choice, callback)
 
   local function show(account, catalog)
     local folder = account.folder
-    folder.loading, folder.message, folder.entries = false, nil, {}
+    folder.loading, folder.message, folder.entries, folder.section = false, nil, {}, 1
     for _, model in ipairs(catalog.models) do
       local selection = {
         provider_id = account.provider_id, connection_id = account.connection_id,
@@ -193,6 +193,7 @@ function M.choose(client, choice, callback)
       else
         cached[folder.id] = nil
         folder.loading, folder.message = false, explain(folder.label, failure)
+        folder.section = 2
         folder.detail = failure.provider_code == "AuthenticationRequired" and "not signed in"
           or "not available"
         folder.entries = sign_in_entries(account)
@@ -262,6 +263,7 @@ function M.choose(client, choice, callback)
         end
       end
       view = tree.open({
+        sections = { "Ready to use", "Sign in to use" },
         title = choice.continues and "Change model" or "Choose a model",
         note = note, folders = folders, open = open,
         on_choose = function(value)

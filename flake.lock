@@ -59,17 +59,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1798103031,
-        "narHash": "sha256-OrickjCKXe74Qu2WIZuGJtpp/0FU5V4H+MfXG4uIR4A=",
+        "lastModified": 1798104993,
+        "narHash": "sha256-ngXJd72S9SABBGpBuogapp/ePjDmk2/BHhPDRbwTXk0=",
         "owner": "matthis-k",
         "repo": "phenix-ai",
-        "rev": "7fe084b9a3ce2db2254f2bc086364a356fe63230",
+        "rev": "f7cae3bc5db01f5c4f5f065536e83314674eb703",
         "type": "github"
       },
       "original": {
         "owner": "matthis-k",
         "repo": "phenix-ai",
-        "rev": "7fe084b9a3ce2db2254f2bc086364a356fe63230",
+        "rev": "f7cae3bc5db01f5c4f5f065536e83314674eb703",
         "type": "github"
       }
     },
