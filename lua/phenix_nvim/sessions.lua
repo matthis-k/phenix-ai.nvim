@@ -45,7 +45,7 @@ function M.choose(callback)
       if callback ~= nil then
         util.safe_call(callback, nil, error)
       else
-        util.notify(vim.inspect(error), vim.log.levels.ERROR)
+        util.notify(error.message or vim.inspect(error), vim.log.levels.ERROR)
       end
       return
     end
@@ -97,7 +97,7 @@ function M.choose(callback)
         if callback ~= nil then
           util.safe_call(callback, resume_error == nil and session_id or nil, resume_error)
         elseif resume_error ~= nil then
-          util.notify(vim.inspect(resume_error), vim.log.levels.ERROR)
+          util.notify(resume_error.message or vim.inspect(resume_error), vim.log.levels.ERROR)
         end
       end)
     end)

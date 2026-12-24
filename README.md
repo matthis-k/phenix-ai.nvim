@@ -147,30 +147,38 @@ the FBP ACP capability contracts; this launch configuration is not that UI.
 The `phenix-ai-nvim-fbp-managed` package needs no provider environment
 variables. Use `:Phenix new`, enter a prompt, then run `:Phenix send`.
 The picker opens on the first send. Run `:Phenix model` to choose before you
-write. Choose the destination for this chat.
+write, or to continue the current chat with another model. The new model gets
+the chat history, so its provider receives that text too.
 
-- Select **ovhcloud-anonymous** to use the remote Olala model without a key.
-  The provider receives your prompt and chat history. Use non-sensitive text.
-- Select **claude-code** to use Claude through your installed Claude Code. Run
+The picker works like a file browser. Each provider is a folder of models:
+
+| Key | Action |
+| --- | --- |
+| `j` `k` | Move |
+| `Enter` `l` | Open a folder, choose a model |
+| `h` `Backspace` | Go back |
+| `/` | Filter; at the top this searches all folders |
+| `r` | Load again |
+| `q` `Esc` | Close and keep your draft |
+
+- **ChatGPT**: open the folder, choose **Sign in with ChatGPT**, and finish in
+  the browser on the same machine. The models of your plan then appear. The
+  launcher supports one ChatGPT registration per account directory.
+- **Claude Code** uses your installed Claude Code. Run
   `claude` in a terminal and sign in first; a Claude subscription works. Phenix
   does not see that sign-in. If `ANTHROPIC_API_KEY` is set where Neovim starts,
   Claude Code bills that key instead. In the Advanced package
   Claude can ask to read project files; you approve each call.
-- For ChatGPT, run `:Phenix auth`, select
-  **openai** and **Sign in with ChatGPT**, and finish in the browser on the
-  same machine. Choose the verified **chatgpt** account and a listed model.
-  The launcher supports one ChatGPT registration per account directory.
-- For OpenRouter or OpenAI API billing, run `:Phenix auth` and enter a key.
-  Select
-  **Choose a verified account**, your account, then a compatible model.
+- **OpenAI API** and **OpenRouter**: open the folder and enter a key.
   Your provider can charge for inference.
+- **OVHcloud** offers the remote Olala model without a key.
+  The provider receives your prompt and chat history. Use non-sensitive text.
 
 Phenix stores sign-ins and keys in your desktop keyring. Unlock it first. Without
 a keyring, it stores them in private files that are not encrypted, under
 `~/.local/state/phenix/fbp-managed/.credentials/`. A keyring is recommended.
 
-Cancel the picker to keep your draft. A chat keeps its model; run
-`:Phenix session new` to start one with another model.
+Run `:Phenix session new` to start an empty chat.
 The launcher grants no local tools. Run `:Phenix session select` in the
 same project to open a saved conversation from the session-title picker.
 Phenix checks the project and model before replay.

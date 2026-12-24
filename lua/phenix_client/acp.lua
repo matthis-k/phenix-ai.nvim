@@ -235,6 +235,11 @@ function Backend:_response(frame)
         Unavailable = true, Conflict = true, AuthenticationRequired = true,
         RemoteRevocationUnconfirmed = true,
       }
+      -- Fixed categories that a frontend can explain. Never provider prose.
+      local provider_reasons = {
+        CredentialStore = true, TokenRefresh = true, HttpStatus = true,
+        Network = true, Response = true,
+      }
       if type(detail) == "table" and detail.format == "phenix.provider.error.v1"
         and provider_codes[detail.code] == true
       then
@@ -290,6 +295,8 @@ function Backend:_response(frame)
         kind = "remote", message = message,
         code = frame.error.code, basic_code = basic_code,
         provider_code = provider_code,
+        reason = provider_code and provider_reasons[detail.reason] and detail.reason or nil,
+        status = provider_code and type(detail.status) == "number" and detail.status or nil,
       })
     else
       finish(callback, frame.result, nil)
@@ -359,6 +366,7 @@ function Backend:start(callback)
     local caps = value.agentCapabilities or {}
     local meta = type(caps._meta) == "table" and caps._meta or {}
     local managed = meta["io.github.matthis-k.phenix-ai/modelSelection"] == true
+    local switchable = managed and meta["io.github.matthis-k.phenix-ai/modelSwitch"] == true
     local advanced = meta["io.github.matthis-k.phenix-ai/advanced"]
     if advanced ~= nil and (not managed or type(advanced) ~= "table"
       or advanced.environment ~= "project" or advanced.approval ~= "once"
@@ -395,7 +403,8 @@ function Backend:start(callback)
       },
       -- Runtime control operations are not yet published by the P1 ACP host.
       management = { models = false, model_selection = false,
-        managed_session_selection = managed, anonymous_models = vim.deepcopy(anonymous),
+        managed_session_selection = managed, session_model_switch = switchable,
+        anonymous_models = vim.deepcopy(anonymous),
         advanced = advanced and { environment = advanced.environment, approval = advanced.approval,
           context_turns = advanced.contextTurns, tools = vim.deepcopy(advanced.tools) } or nil },
     }
@@ -974,9 +983,15 @@ function Backend:call(op, args, callback)
       finish(callback, { sessions = sessions, next_cursor = not nullish(value.nextCursor) and value.nextCursor or nil }, nil)
     end)
   elseif op == "sessions.load" then
-    self:_request("session/load", {
-      cwd = self.cwd, sessionId = args.session_id, mcpServers = {},
-    }, function(value, err)
+    local params = { cwd = self.cwd, sessionId = args.session_id, mcpServers = {} }
+    if args.selection ~= nil then
+      if self.features.management.session_model_switch ~= true then
+        finish(callback, nil, error_value("Changing the model of a chat is not granted", "denied"))
+        return
+      end
+      params._meta = { ["io.github.matthis-k.phenix-ai/modelSelection"] = args.selection }
+    end
+    self:_request("session/load", params, function(value, err)
       if value then
         self:_catalog(args.session_id, value.configOptions)
       end

@@ -30,16 +30,18 @@ local function next_modal_zindex()
   return highest + 1
 end
 
-local function create_surface(title, lines, width)
+-- `layout` overrides float options and the filetype of an ordinary dialog.
+local function create_surface(title, lines, width, layout)
+  layout = layout or {}
   local origin = vim.api.nvim_get_current_win()
   local buffer = vim.api.nvim_create_buf(false, true)
   vim.bo[buffer].buftype = "nofile"
   vim.bo[buffer].bufhidden = "wipe"
   vim.bo[buffer].swapfile = false
-  vim.bo[buffer].filetype = "phenix-auth"
+  vim.bo[buffer].filetype = layout.filetype or "phenix-auth"
   vim.api.nvim_buf_set_lines(buffer, 0, -1, false, lines)
   vim.bo[buffer].modifiable = false
-  local height = math.min(#lines, math.max(3, vim.o.lines - 4))
+  local height = math.min(layout.height or #lines, math.max(3, vim.o.lines - 4))
   local columns = math.max(20, vim.o.columns - 4)
   width = math.min(columns, math.max(24, width))
   local win = vim.api.nvim_open_win(buffer, true, {
@@ -75,6 +77,8 @@ local function create_surface(title, lines, width)
   end
   return buffer, win, close
 end
+
+M.surface = create_surface
 
 local function map(buffer, lhs, action)
   vim.keymap.set("n", lhs, action, {

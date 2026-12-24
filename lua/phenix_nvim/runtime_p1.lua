@@ -19,6 +19,9 @@ local state = {
   -- may be observed but cannot replace a newer user-selected active session.
   active_revision = 0,
   replay_revision = {},
+  -- What this editor chose or was told per session: { label, selection? }.
+  models = {},
+  running = {},
   listeners = {},
   projection = Transcript.new(),
   pending = {},
@@ -205,6 +208,8 @@ function M.disconnect()
   state.active_revision = state.active_revision + 1
   state.known = {}
   state.turns = {}
+  state.models = {}
+  state.running = {}
   dismiss_session()
   state.replay_revision = {}
   state.projection = Transcript.new()
@@ -212,6 +217,18 @@ function M.disconnect()
   flush_waiters(nil, { kind = "disconnected", message = "Phenix connection closed" })
   emit("sessions", state.projection:session_state())
   emit("status", M.status())
+end
+
+local function choose_managed(client, session_id, callback)
+  local management = client:capabilities().management
+  local model = session_id and state.models[session_id] or nil
+  require("phenix_nvim.managed_selection").choose(client, {
+    anonymous = management.anonymous_models, advanced = management.advanced,
+    continues = session_id ~= nil, current = model and model.selection,
+    authenticate = function(method, done)
+      require("phenix_nvim.actions").authenticate_method(method, done)
+    end,
+  }, callback)
 end
 
 function M.new_session(callback)
@@ -230,21 +247,55 @@ function M.new_session(callback)
     end
     local capabilities = client:capabilities() or {}
     if (capabilities.management or {}).managed_session_selection == true then
-      require("phenix_nvim.managed_selection").choose(
-        client, M.list_authentication_methods, auth_ui.select,
-        function(selection, problem)
-          if retired_reply(client, callback) then return end
-          if revision ~= state.active_revision then
-            settled(nil, { kind = "superseded", message = "A newer session selection replaced this one" })
-          elseif problem then
-            settled(nil, problem)
-          else
-            client:new_selected_session(selection, settled)
-          end
-        end, capabilities.management.anonymous_models, capabilities.management.advanced)
+      choose_managed(client, nil, function(selection, problem, label)
+        if retired_reply(client, callback) then return end
+        if revision ~= state.active_revision then
+          settled(nil, { kind = "superseded", message = "A newer session selection replaced this one" })
+        elseif problem then
+          settled(nil, problem)
+        else
+          client:new_selected_session(selection, function(result, failure)
+            if failure then
+              require("phenix_nvim.managed_selection").forget(client)
+            elseif result then
+              state.models[result.session_id] = { label = label, selection = selection }
+            end
+            settled(result, failure)
+          end)
+        end
+      end)
     else
       client:new_session(settled)
     end
+  end)
+end
+
+-- Phenix replays the journal of a loaded session, so the previous
+-- presentation is discarded first and restored if the load fails.
+local function reload(client, session_id, revision, load, callback)
+  local previous = state.projection:session(session_id)
+  state.replay_revision[session_id] = (state.replay_revision[session_id] or 0) + 1
+  local replay_revision = state.replay_revision[session_id]
+  state.projection:clear(session_id)
+  load(function(result, problem)
+    if retired_reply(client, callback) then return end
+    if state.replay_revision[session_id] ~= replay_revision then
+      if callback then callback(nil, {
+        kind = "superseded", message = "A newer replay replaced this session load",
+      }) end
+      return
+    end
+    if problem then
+      -- Only the latest load may restore a failed replay's projection.
+      state.projection:restore(session_id, previous)
+    else
+      if revision == state.active_revision then state.active = session_id end
+      state.known[session_id] = true
+      state.turns[session_id] = nil
+    end
+    emit("sessions", state.projection:session_state())
+    emit("status", M.status())
+    if callback then callback(result, problem) end
   end)
 end
 
@@ -253,31 +304,39 @@ function M.resume_session(session_id, callback)
   local revision = state.active_revision
   connected(function(client, err)
     if err then if callback then callback(nil, err) end; return end
-    -- Replay is sourced from Phenix's journal. Discard any previous
-    -- presentation projection before accepting the replayed events.
-    local previous = state.projection:session(session_id)
-    state.replay_revision[session_id] = (state.replay_revision[session_id] or 0) + 1
-    local replay_revision = state.replay_revision[session_id]
-    state.projection:clear(session_id)
-    client:load_session(session_id, function(result, problem)
-      if retired_reply(client, callback) then return end
-      if state.replay_revision[session_id] ~= replay_revision then
-        if callback then callback(nil, {
-          kind = "superseded", message = "A newer replay replaced this session load",
-        }) end
-        return
-      end
-      if problem then
-        -- Only the latest load may restore a failed replay's projection.
-        state.projection:restore(session_id, previous)
-      else
-        if revision == state.active_revision then state.active = session_id end
-        state.known[session_id] = true
-        state.turns[session_id] = nil
-      end
-      emit("sessions", state.projection:session_state())
-      emit("status", M.status())
-      if callback then callback(result, problem) end
+    reload(client, session_id, revision, function(done)
+      client:load_session(session_id, done)
+    end, callback)
+  end)
+end
+
+-- Keep the conversation and answer its next prompts with another model.
+local function switch_model(client, session_id, callback)
+  local function finish(value, problem)
+    if callback then callback(value, problem) end
+  end
+  local function busy()
+    if not state.running[session_id] then return false end
+    finish(nil, { kind = "busy",
+      message = "Wait for the answer, or stop it with :Phenix cancel, before changing the model" })
+    return true
+  end
+  if busy() then return end
+  choose_managed(client, session_id, function(selection, problem, label)
+    if retired_reply(client, callback) then return end
+    if problem then finish(nil, problem); return end
+    if busy() then return end
+    reload(client, session_id, state.active_revision, function(done)
+      client:switch_session(session_id, selection, function(result, failure)
+        if failure then
+          require("phenix_nvim.managed_selection").forget(client)
+        else
+          state.models[session_id] = { label = label, selection = selection }
+        end
+        done(result, failure)
+      end)
+    end, function(value, failure)
+      finish(value and { selected = label }, failure)
     end)
   end)
 end
@@ -322,6 +381,10 @@ function M.list_sessions(callback)
             callback(nil, { kind = "protocol", message = "Repeated session ID" }); return
           end
           ids[item.session_id] = true
+          if not state.models[item.session_id] and type(item.title) == "string" then
+            local label = item.title:match("^(.+)  %(")
+            if label then state.models[item.session_id] = { label = label } end
+          end
           sessions[#sessions + 1] = item
         end
         if not value.next_cursor then
@@ -389,8 +452,12 @@ function M.prompt(session_id, segments, callback)
     if problem then if callback then callback(nil, problem) end; return end
     local before = state.projection:sequence(session_id)
     local revision = state.replay_revision[session_id]
+    state.running[session_id] = true
+    emit("status", M.status())
     client:send_content(session_id, content, function(result, send_error)
       if retired_reply(client, callback) then return end
+      state.running[session_id] = nil
+      emit("status", M.status())
       dismiss_session(session_id)
       if state.replay_revision[session_id] == revision and result and result.stop_reason == "end_turn" then
         state.turns[session_id] = vim.deepcopy(result.turn)
@@ -435,6 +502,10 @@ function M.choose_model(callback)
         kind = "not_found",
         message = "Create a Phenix session with :Phenix session new before choosing a model",
       }) end
+      return
+    end
+    if fixed and management.session_model_switch == true then
+      switch_model(client, state.active, callback)
       return
     end
     if fixed then
@@ -1044,10 +1115,14 @@ end
 function M.tick() end
 
 function M.status(session_id)
+  local id = session_id or state.active
+  local model = id and state.models[id]
   return {
     connection = state.connection,
     error = state.error,
-    session_id = session_id or state.active,
+    session_id = id,
+    model_name = model and model.label or nil,
+    execution_state = id and state.running[id] and "running" or nil,
   }
 end
 

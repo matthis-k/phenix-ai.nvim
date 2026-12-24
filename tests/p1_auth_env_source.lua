@@ -147,8 +147,7 @@ methods[1].can_bind_environment = false
 source = "Enter API key"
 util.input_secret = function(_, done) done("fixture-direct-only-key", nil) end
 actions.authenticate()
-assert(#selected == 1 and #selected[1].items == 1
-  and selected[1].items[1] == "Enter API key")
+assert(#selected == 0, "a single source needs no question")
 assert(#direct == 1 and #bound == 0)
 
 -- Explicit absence of both operations must be denied before any input.
