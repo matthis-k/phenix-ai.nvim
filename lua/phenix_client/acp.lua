@@ -45,6 +45,30 @@ local function turn_report(value)
   }
 end
 
+-- Unknown numbers are absent. A malformed limit is dropped, so that it cannot
+-- hide the others.
+local function usage_report(value)
+  if type(value) ~= "table" or type(value.reported) ~= "boolean"
+    or type(value.windows) ~= "table" or not vim.islist(value.windows)
+  then return end
+  local windows = {}
+  for _, window in ipairs(value.windows) do
+    local function text(key)
+      local item = type(window) == "table" and window[key]
+      return type(item) == "string" and item ~= "" and #item <= 64
+        and not item:find("[%c]") and item or nil
+    end
+    if text("label") and text("unit") and (nullish(window.model) or text("model")) then
+      windows[#windows + 1] = {
+        label = text("label"), unit = text("unit"), model = text("model"),
+        limit = count(window.limit), remaining = count(window.remaining),
+        resets_at = count(window.resets_at),
+      }
+    end
+  end
+  return { reported = value.reported, observed_at = count(value.observed_at), windows = windows }
+end
+
 function M.new(options)
   options = options or {}
   local command = options.command or "phenix-basic-acp"
@@ -295,6 +319,7 @@ function Backend:_response(frame)
         kind = "remote", message = message,
         code = frame.error.code, basic_code = basic_code,
         provider_code = provider_code,
+        usage_limit = basic_code == "ModelFailed" and detail.usage_limit == true or nil,
         reason = provider_code and provider_reasons[detail.reason] and detail.reason or nil,
         status = provider_code and type(detail.status) == "number" and detail.status or nil,
       })
@@ -404,6 +429,7 @@ function Backend:start(callback)
       -- Runtime control operations are not yet published by the P1 ACP host.
       management = { models = false, model_selection = false,
         managed_session_selection = managed, session_model_switch = switchable,
+        usage_reports = managed and meta["io.github.matthis-k.phenix-ai/usageReports"] == true,
         anonymous_models = vim.deepcopy(anonymous),
         advanced = advanced and { environment = advanced.environment, approval = advanced.approval,
           context_turns = advanced.contextTurns, tools = vim.deepcopy(advanced.tools) } or nil },
@@ -750,6 +776,12 @@ function Backend:call(op, args, callback)
       -- Discovery is inspection only. Selection remains an independent
       -- revision-checked, authorized runtime operation.
       finish(callback, vim.deepcopy(value), nil)
+    end)
+  elseif op == "sessions.usage" then
+    self:_request("_phenix/session/usage", { session_id = args.session_id }, function(value, err)
+      if err then finish(callback, nil, err); return end
+      local report = usage_report(value)
+      finish(callback, report, not report and error_value("Invalid usage report", "protocol") or nil)
     end)
   elseif op == "credentials.capabilities" then
     -- A capability is from the trusted launcher, not a locally inferred

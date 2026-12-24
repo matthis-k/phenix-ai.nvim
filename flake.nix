@@ -6,7 +6,7 @@
     phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
     phenix-ai-fbp = {
-      url = "github:matthis-k/phenix-ai/f7cae3bc5db01f5c4f5f065536e83314674eb703";
+      url = "github:matthis-k/phenix-ai/525dd6b0b72ae52d15f3ef5e1d4eaf2de1ceb674";
       inputs.phenix-flake-ci.follows = "phenix-flake-ci";
     };
     nixpkgs.follows = "phenix-ai/nixpkgs";
@@ -255,7 +255,7 @@
             export HOME="$TMPDIR/home"
             export XDG_STATE_HOME="$TMPDIR/state"
             mkdir -p "$HOME" "$XDG_STATE_HOME"
-            for test in p1_transcript p1_transcript_tail p1_transcript_updates p1_model_picker provider_auth_model_ux p1_native_auth_ui p1_auth_cancel p1_auth_env_source p1_oauth_ux_journey n5_submission_lifecycle n5_editor_context_isolation n5_client_tool_admission queue_lifecycle p1_runtime_generation p1_provider_catalog p1_provider_read_queries fbp_managed_selection managed_model_command p1_credential_revoke p1_scoped_credential_ui session_titles transcript_prompt_focus; do
+            for test in p1_transcript p1_transcript_tail p1_transcript_updates p1_model_picker provider_auth_model_ux p1_native_auth_ui p1_auth_cancel p1_auth_env_source p1_oauth_ux_journey n5_submission_lifecycle n5_editor_context_isolation n5_client_tool_admission queue_lifecycle p1_runtime_generation p1_provider_catalog p1_provider_read_queries fbp_managed_selection managed_model_command usage_limits p1_credential_revoke p1_scoped_credential_ui session_titles transcript_prompt_focus; do
               nvim --headless -u NONE \
                 --cmd ${pkgs.lib.escapeShellArg "set rtp^=${source}"} \
                 -l "${source}/tests/$test.lua"
