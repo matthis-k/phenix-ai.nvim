@@ -6,7 +6,7 @@
     phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
     phenix-ai-fbp = {
-      url = "github:matthis-k/phenix-ai/7fe084b9a3ce2db2254f2bc086364a356fe63230";
+      url = "github:matthis-k/phenix-ai/ef50d10cddd963b002c0b3220c9a39f7457b7a24";
       inputs.phenix-flake-ci.follows = "phenix-flake-ci";
     };
     nixpkgs.follows = "phenix-ai/nixpkgs";
