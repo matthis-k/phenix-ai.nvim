@@ -17,6 +17,7 @@ local namespace = vim.api.nvim_create_namespace("phenix-tree")
 ---@field id string
 ---@field label string
 ---@field detail? string
+---@field section? integer index into `sections`, 1 if absent
 ---@field loading? boolean
 ---@field message? string shown above the entries, such as a problem
 ---@field entries PhenixTreeEntry[]
@@ -25,6 +26,7 @@ local namespace = vim.api.nvim_create_namespace("phenix-tree")
 ---@field title string
 ---@field note? string
 ---@field folders PhenixTreeFolder[]
+---@field sections? string[] headings that group the folders
 ---@field open? string folder to start in
 ---@field on_choose fun(value: any)
 ---@field on_cancel fun()
@@ -47,7 +49,7 @@ function M.open(options)
   vim.wo[win].cursorline = true
   local folders = options.folders
   local folder, query, settled = nil, "", false
-  local rows, first, prompt = {}, 1, nil
+  local rows, prompt, placed = {}, nil, nil
   -- The selected row of each view, so that going back returns to the folder
   -- that was open and late contents do not move the selection.
   local selected = {}
@@ -78,10 +80,15 @@ function M.open(options)
       entries(folder, "")
       return result
     end
-    for _, candidate in ipairs(folders) do
-      if matches(candidate.label, words) then
-        result[#result + 1] = { key = candidate.id, label = candidate.label .. "/",
-          detail = candidate.loading and "loading…" or candidate.detail, folder = candidate }
+    for index, section in ipairs(options.sections or { false }) do
+      local heading = #words == 0 and section or nil
+      for _, candidate in ipairs(folders) do
+        if (candidate.section or 1) == index and matches(candidate.label, words) then
+          result[#result + 1] = { key = candidate.id, label = candidate.label .. "/",
+            detail = candidate.loading and "loading…" or candidate.detail,
+            folder = candidate, heading = heading }
+          heading = nil
+        end
       end
     end
     -- Filtering at the top searches inside every folder.
@@ -96,7 +103,15 @@ function M.open(options)
   end
 
   local function cursor_row()
-    return rows[vim.api.nvim_win_get_cursor(win)[1] - first + 1]
+    local line = vim.api.nvim_win_get_cursor(win)[1]
+    for index, row in ipairs(rows) do
+      if row.line == line then return row, index end
+    end
+  end
+
+  -- Include the heading or message above the first row.
+  local function show_top()
+    vim.api.nvim_win_call(win, function() vim.fn.winrestview({ topline = 1 }) end)
   end
 
   local function render()
@@ -117,13 +132,17 @@ function M.open(options)
       end
       add("")
     end
-    first = #lines + 1
     local column = 0
     for _, row in ipairs(rows) do
       column = math.max(column, vim.fn.strdisplaywidth(row.label))
     end
     column = math.min(column, width - 28)
     for _, row in ipairs(rows) do
+      if row.heading then
+        if #lines > 0 then add("") end
+        add(" " .. row.heading, "Title")
+      end
+      row.line = #lines + 1
       local start = row.current and " ✓ " or "   "
       local text = start .. row.label
       local label_end = #text
@@ -163,7 +182,9 @@ function M.open(options)
       end
     end
     target = target or (rows[1] and rows[1].up and rows[2] and 2) or 1
-    vim.api.nvim_win_set_cursor(win, { math.min(first + target - 1, #lines), 0 })
+    placed = rows[target] and rows[target].line or 1
+    vim.api.nvim_win_set_cursor(win, { placed, 0 })
+    if target == 1 then show_top() end
     local footer = folder and "h back" or "l open"
     vim.api.nvim_win_set_config(win, {
       title = " " .. options.title .. (folder and " / " .. folder.label or "") .. " ",
@@ -219,10 +240,17 @@ function M.open(options)
   end
 
   local function move(step)
-    local last = first + #rows - 1
-    if last < first then return end
-    local line = vim.api.nvim_win_get_cursor(win)[1] + step
-    vim.api.nvim_win_set_cursor(win, { math.max(first, math.min(last, line)), 0 })
+    if #rows == 0 then return end
+    local line = vim.api.nvim_win_get_cursor(win)[1]
+    if step == 0 and line == placed then return end
+    -- Headings and messages cannot be selected: use the next row.
+    local index = #rows
+    for candidate, row in ipairs(rows) do
+      if row.line >= line then index = candidate break end
+    end
+    placed = rows[math.max(1, math.min(#rows, index + step))].line
+    vim.api.nvim_win_set_cursor(win, { placed, 0 })
+    if placed == rows[1].line then show_top() end
     remember()
   end
 
@@ -279,7 +307,7 @@ function M.open(options)
   render()
 
   return {
-    refresh = function() if not settled then remember() render() end end,
+    refresh = function() if not settled then render() end end,
     close = function() settle(options.on_cancel) end,
     valid = function() return not settled end,
   }

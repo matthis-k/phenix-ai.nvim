@@ -68,14 +68,19 @@ vim.cmd("Phenix model")
 assert(not tree.open() and surface.session_id == first)
 assert(#notices == 1 and notices[1]:find(":Phenix session new", 1, true), vim.inspect(notices))
 
+-- A new chat opens at once. It needs a model only before the first send.
 vim.cmd("Phenix session new")
+assert(not tree.open() and surface.session_id == nil and runtime.active_session() == nil)
+assert(runtime.status().model_name == nil and vim.api.nvim_buf_get_name(0):find("compose", 1, true))
+vim.cmd("Phenix model")
 tree.pick("Claude Code", "haiku")
-assert(surface.session_id ~= first)
+assert(surface.session_id and surface.session_id ~= first)
 
 -- A current host continues the same conversation with the chosen model.
 runtime.disconnect()
 switchable, notices = true, {}
 vim.cmd("Phenix session new")
+vim.cmd("Phenix model")
 tree.pick("Claude Code", "haiku")
 local id = surface.session_id
 vim.cmd("Phenix model")

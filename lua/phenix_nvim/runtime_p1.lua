@@ -270,6 +270,22 @@ function M.new_session(callback)
   end)
 end
 
+-- Stop presenting a session, for a chat that does not exist yet. Returns false
+-- if this host creates sessions without a choice.
+function M.leave_session(callback)
+  connected(function(client, err)
+    if err then callback(nil, err); return end
+    if ((client:capabilities() or {}).management or {}).managed_session_selection ~= true then
+      callback(false, nil)
+      return
+    end
+    state.active_revision = state.active_revision + 1
+    state.active = nil
+    emit("status", M.status())
+    callback(true, nil)
+  end)
+end
+
 -- Phenix replays the journal of a loaded session, so the previous
 -- presentation is discarded first and restored if the load fails.
 local function reload(client, session_id, revision, load, callback)

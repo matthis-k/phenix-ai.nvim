@@ -150,7 +150,8 @@ The picker opens on the first send. Run `:Phenix model` to choose before you
 write, or to continue the current chat with another model. The new model gets
 the chat history, so its provider receives that text too.
 
-The picker works like a file browser. Each provider is a folder of models:
+The picker works like a file browser. Each provider is a folder of models.
+Providers that you can use come first, then those that need a sign-in:
 
 | Key | Action |
 | --- | --- |
@@ -178,7 +179,8 @@ Phenix stores sign-ins and keys in your desktop keyring. Unlock it first. Withou
 a keyring, it stores them in private files that are not encrypted, under
 `~/.local/state/phenix/fbp-managed/.credentials/`. A keyring is recommended.
 
-Run `:Phenix session new` to start an empty chat.
+Run `:Phenix session new` to start an empty chat. It asks for a model on the
+first send.
 The launcher grants no local tools. Run `:Phenix session select` in the
 same project to open a saved conversation from the session-title picker.
 Phenix checks the project and model before replay.
