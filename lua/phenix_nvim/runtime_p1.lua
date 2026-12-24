@@ -419,20 +419,28 @@ function M.cancel_active()
   end)
 end
 
+-- A managed host binds one account and model to a conversation when it is
+-- created. There, choosing a model means creating a conversation, which the
+-- editor owns because it must bind the result to a window.
 function M.choose_model(callback)
-  if not state.active then
-    if callback then callback(nil, {
-      kind = "not_found",
-      message = "Create a Phenix session with :Phenix new before choosing a model",
-    }) end
-    return
-  end
   connected(function(client, err)
     if err then if callback then callback(nil, err) end; return end
+    local management = (client:capabilities() or {}).management or {}
+    local fixed = management.managed_session_selection == true and not management.models
     if not state.active then
-      if callback then callback(nil, {
+      if callback then callback(nil, fixed and {
+        kind = "session_required",
+        message = "Choosing a model starts a new Phenix session",
+      } or {
         kind = "not_found",
-        message = "Create a Phenix session with :Phenix new before choosing a model",
+        message = "Create a Phenix session with :Phenix session new before choosing a model",
+      }) end
+      return
+    end
+    if fixed then
+      if callback then callback(nil, {
+        kind = "unsupported",
+        message = "This conversation keeps its model. Use :Phenix session new to start one with another model",
       }) end
       return
     end
@@ -482,7 +490,7 @@ function M.list_selections(callback)
   if not state.active then
     if callback then callback(nil, {
       kind = "not_found",
-      message = "Create a Phenix session with :Phenix new before choosing a model",
+      message = "Create a Phenix session with :Phenix session new before choosing a model",
     }) end
     return
   end

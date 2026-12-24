@@ -256,8 +256,7 @@ function M.cancel()
   runtime.cancel_active()
 end
 
-function M.new_session(callback)
-  local surface = target_surface()
+local function create_session(surface, callback)
   sessions.new(function(value, error)
     if error == nil and surface ~= nil then
       local session_id = value and (value.session_id or value.id)
@@ -267,10 +266,14 @@ function M.new_session(callback)
     end
     if callback ~= nil then
       util.safe_call(callback, value, error)
-    elseif error ~= nil then
-      util.notify(vim.inspect(error), vim.log.levels.ERROR)
+    elseif error ~= nil and error.kind ~= "cancelled" then
+      util.notify(error.message or vim.inspect(error), vim.log.levels.ERROR)
     end
   end)
+end
+
+function M.new_session(callback)
+  create_session(target_surface(), callback)
 end
 
 function M.close_session()
@@ -1188,9 +1191,12 @@ function M.choose_selection()
   -- authentication method. Use ACP's validated session/set_config_option
   -- picker for every P1 configuration (including the combined auth preset).
   if runtime.p1_active() then
+    local surface = sidebar.current_surface()
     runtime.choose_model(function(selection, problem)
       if generation ~= selection_generation then return end
-      if problem then
+      if problem and problem.kind == "session_required" then
+        create_session(surface or target_surface())
+      elseif problem then
         if problem.kind ~= "cancelled" then
           util.notify(problem.message or vim.inspect(problem), vim.log.levels.WARN)
         end

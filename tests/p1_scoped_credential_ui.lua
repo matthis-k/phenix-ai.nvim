@@ -249,7 +249,7 @@ runtime.list_selections(function(value, err)
 end)
 assert(choices == nil and choice_problem and choice_problem.kind == "not_found",
   "pre-session model selection must give an actionable error")
-assert(choice_problem.message:find(":Phenix new", 1, true),
+assert(choice_problem.message:find(":Phenix session new", 1, true),
   "tell the user how to create the required session")
 -- New runtimes return all separately admitted accounts; the old single
 -- capability shape remains supported. Provider status from personal must
