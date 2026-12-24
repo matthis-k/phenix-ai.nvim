@@ -290,11 +290,11 @@ util.notify = function(message, level)
   missing_session_notices[#missing_session_notices + 1] = { message = message, level = level }
 end
 runtime.choose_model = function(cb)
-  cb(nil, { kind = "not_found", message = "Create a Phenix session with :Phenix new before choosing a model" })
+  cb(nil, { kind = "not_found", message = "Create a Phenix session with :Phenix session new before choosing a model" })
 end
 actions.choose_selection()
 assert(#missing_session_notices == 1
-  and missing_session_notices[1].message:find(":Phenix new", 1, true),
+  and missing_session_notices[1].message:find(":Phenix session new", 1, true),
   "P1 session prerequisite must be actionable, not a hidden model picker")
 util.notify = previous_notify
 runtime.choose_model = original_choose_model

@@ -146,7 +146,8 @@ the FBP ACP capability contracts; this launch configuration is not that UI.
 
 The `phenix-ai-nvim-fbp-managed` package needs no provider environment
 variables. Use `:Phenix new`, enter a prompt, then run `:Phenix send`.
-Choose the destination for this chat.
+The picker opens on the first send. Run `:Phenix model` to choose before you
+write. Choose the destination for this chat.
 
 - Select **ovhcloud-anonymous** to use the remote Olala model without a key.
   The provider receives your prompt and chat history. Use non-sensitive text.
@@ -168,7 +169,8 @@ Phenix stores sign-ins and keys in your desktop keyring. Unlock it first. Withou
 a keyring, it stores them in private files that are not encrypted, under
 `~/.local/state/phenix/fbp-managed/.credentials/`. A keyring is recommended.
 
-Cancel the picker to keep your draft. Start a new chat to change models.
+Cancel the picker to keep your draft. A chat keeps its model; run
+`:Phenix session new` to start one with another model.
 The launcher grants no local tools. Run `:Phenix session select` in the
 same project to open a saved conversation from the session-title picker.
 Phenix checks the project and model before replay.
