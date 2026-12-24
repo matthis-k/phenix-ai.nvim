@@ -15,7 +15,7 @@ project = assert(vim.uv.fs_realpath(project))
 local nonce = "PHX-SYNTHETIC-" .. vim.fn.sha256(tostring(vim.uv.hrtime())):sub(1, 16)
 assert(vim.fn.writefile({ nonce }, project .. "/sample.txt", "b") == 0)
 vim.api.nvim_set_current_dir(project)
-local selection, approved, rejected = false, false, false
+local approved, rejected = false, false
 local select_account = dofile(assert(vim.api.nvim_get_runtime_file("share/phenix-ai.nvim/fbp_openrouter.lua", false)[1]))
 local destination = "openrouter / openrouter/free"
 local expected = 'Share with ' .. destination .. ' · root "' .. project .. '" · project / workspace-read · "sample.txt"'
@@ -32,12 +32,7 @@ ui.select = function(items, opts, cb)
     end
     return
   end
-  if opts.title == "Phenix Advanced · project reads ask first" then
-    assert(items[1].anonymous and not items[#items].anonymous)
-    selection = true
-    return cb(items[#items])
-  end
-  return select_account(items, opts, cb)
+  return original(items, opts, cb)
 end
 local send, settled, problem = runtime.prompt, nil, nil
 runtime.prompt = function(session, content, cb)
@@ -53,9 +48,10 @@ local buffer = compose.ensure(surface.compose)
 local prompt = "Call the project/workspace-read function with the single argument value set to sample.txt. Return only the exact file contents. Do not guess."
 vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { prompt })
 vim.cmd("Phenix send")
+select_account()
 assert(vim.wait(270000, function() return settled or problem end, 20), "Advanced turn timed out")
 ui.select, runtime.prompt = original, send
-assert(selection and surface.session_id)
+assert(surface.session_id)
 if problem and problem.code == -32603 and problem.provider_code == "Unavailable" then
   assert(vim.api.nvim_buf_get_lines(buffer, 0, -1, false)[1] == prompt)
   runtime.disconnect()

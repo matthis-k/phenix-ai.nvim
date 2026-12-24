@@ -76,6 +76,11 @@ local function session_label(status, surface)
   return short(session_title.title(id), 28)
 end
 
+local function surface_width(surface)
+  return surface and valid(surface.transcript_win)
+    and vim.api.nvim_win_get_width(surface.transcript_win) or vim.o.columns
+end
+
 local function model_label(status, surface)
   if not surface_is_active(surface, status) then
     return nil
@@ -84,7 +89,10 @@ local function model_label(status, surface)
   if value == nil or value == "" then
     return nil
   end
-  return "model " .. short(value, 28)
+  -- "ChatGPT / GPT 6.1 Sol": in a narrow window the model matters more.
+  local width = surface_width(surface)
+  if width < 80 then value = value:match(" / ([^/].*)$") or value end
+  return short(value, width < 60 and 20 or 40)
 end
 
 local function routing_label(status, surface)
@@ -113,9 +121,12 @@ local function transcript_value(surface)
   local execution_group, execution_text = execution(status, surface)
   local parts = {
     segment("Title", " Phenix "),
-    " ",
-    segment(connection_group, connection_text),
   }
+  -- A working connection is not worth space that the model needs.
+  if status.connection ~= "ready" or status.session_id == nil or surface_width(surface) >= 60 then
+    table.insert(parts, " ")
+    table.insert(parts, segment(connection_group, connection_text))
+  end
   local session = session_label(status, surface)
   if session ~= nil then
     table.insert(parts, "  ·  ")

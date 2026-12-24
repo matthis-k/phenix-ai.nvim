@@ -6,7 +6,7 @@
     phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
     phenix-ai-fbp = {
-      url = "github:matthis-k/phenix-ai/8c920cbbdd8048d677a4c1c8661073fed3d24108";
+      url = "github:matthis-k/phenix-ai/7fe084b9a3ce2db2254f2bc086364a356fe63230";
       inputs.phenix-flake-ci.follows = "phenix-flake-ci";
     };
     nixpkgs.follows = "phenix-ai/nixpkgs";
@@ -81,6 +81,7 @@
                 mkdir -p "$out/share/phenix-ai.nvim"
                 install -Dm644 ${source}/tests/p1_live_prompt.lua "$out/share/phenix-ai.nvim/p1_live_prompt.lua"
                 install -Dm644 ${source}/tests/fbp_review_product.lua "$out/share/phenix-ai.nvim/fbp_review_product.lua"
+                install -Dm644 ${source}/tests/tree_driver.lua "$out/share/phenix-ai.nvim/tree_driver.lua"
                 install -Dm644 ${source}/tests/fbp_openrouter.lua "$out/share/phenix-ai.nvim/fbp_openrouter.lua"
                 install -Dm644 ${source}/tests/fbp_advanced_live.lua "$out/share/phenix-ai.nvim/fbp_advanced_live.lua"
                 install -Dm644 ${source}/tests/fbp_managed_live.lua "$out/share/phenix-ai.nvim/fbp_managed_live.lua"

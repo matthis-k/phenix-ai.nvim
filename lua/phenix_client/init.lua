@@ -327,6 +327,13 @@ function Client:load_session(id, callback)
   self:_call("load_session", { session_id = id }, callback)
 end
 
+-- Continue an existing session with another selected model. Phenix replays it.
+function Client:switch_session(id, selection, callback)
+  assert(type(id) == "string" and id ~= "")
+  assert(type(selection) == "table")
+  self:_call("load_session", { session_id = id, selection = vim.deepcopy(selection) }, callback)
+end
+
 function Client:send(session_id, text, callback)
   assert(type(session_id) == "string" and session_id ~= "")
   assert(type(text) == "string" and text ~= "")

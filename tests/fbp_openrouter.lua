@@ -29,22 +29,8 @@ local login = await(function(cb) runtime.authenticate(account, key, cb) end)
 key = nil
 assert(login.verified, "OpenRouter key was not verified")
 
-return function(items, opts, cb)
-  if opts.prompt == "Phenix account for new session" then
-    for _, entry in ipairs(items) do
-      if entry.provider_id == "openrouter" and entry.connection_id == "api"
-        and entry.profile_id == account.profile_id then return cb(entry) end
-    end
-    error("verified OpenRouter account missing")
-  end
-  if opts.prompt == "Phenix model for new session" then
-    for _, entry in ipairs(items) do
-      if entry.id == "openrouter/free" and entry.protocol_id == "chat-completions" then return cb(entry) end
-    end
-    for _, entry in ipairs(items) do
-      if opts.format_item(entry) == "More models..." then return cb(entry) end
-    end
-    error("openrouter/free unavailable in catalog")
-  end
-  error("unexpected OpenRouter picker")
+-- Choose the free model of the verified account in the open picker.
+return function()
+  local tree = dofile(assert(vim.api.nvim_get_runtime_file("share/phenix-ai.nvim/tree_driver.lua", false)[1]))
+  tree.pick("OpenRouter", "openrouter/free")
 end

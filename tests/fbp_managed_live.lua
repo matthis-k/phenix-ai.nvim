@@ -16,21 +16,7 @@ end
 local function wait(label, condition)
   assert(vim.wait(30000, condition, 15), label .. " / " .. vim.inspect(runtime.status()))
 end
--- Exercise the same picker and WinEnter callbacks as an attached UI.
-local ui = require("phenix_nvim.ui.auth")
-local select_provider = ui.select
-ui.select = function(items, opts, cb)
-  if opts.title ~= "Phenix chat" then return select_account(items, opts, cb) end
-  assert(items[1].provider_id == "ovhcloud-anonymous" and not items[#items].anonymous)
-  opts.force_native = true
-  return select_provider(items, opts, cb)
-end
-local function choose(key)
-  wait("provider picker did not open", function() return vim.bo.filetype == "phenix-auth" end)
-  local map = vim.fn.maparg(key, "n", false, true)
-  assert(map.buffer == 1 and map.callback, "missing provider picker mapping")
-  map.callback()
-end
+local tree = dofile(assert(vim.api.nvim_get_runtime_file("share/phenix-ai.nvim/tree_driver.lua", false)[1]))
 
 -- Observe the actual prompt callback without replacing the transport.
 local prompt, settled, problem = runtime.prompt, nil, nil
@@ -50,11 +36,11 @@ local function draft()
 end
 vim.api.nvim_buf_set_lines(buffer, 0, -1, false, { greeting })
 vim.cmd("Phenix send")
-choose("q")
+wait("model picker did not open", tree.open)
+tree.press("q")
 assert(vim.api.nvim_get_current_buf() == buffer and draft() == greeting and not surface.session_id)
 vim.cmd("Phenix send")
-choose("5")
-ui.select = select_provider
+select_account()
 wait("managed session was not bound to the sidebar", function() return surface.session_id end)
 local id = surface.session_id
 assert(vim.wait(160000, function() return settled or problem end, 20), "prompt timeout")

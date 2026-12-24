@@ -48,22 +48,21 @@ assert(anonymous[1].model_id == "Olala-v1.0-mini-7A1B" and anonymous[1].anonymou
 for index, model in ipairs({ "sonnet", "opus", "haiku" }) do
   assert(anonymous[index + 1].provider_id == "claude-code" and anonymous[index + 1].model_id == model)
 end
-local original_select = vim.ui.select
-local pick
-vim.ui.select = function(items, opts, cb)
-  assert(opts.title == (advanced and "Phenix Advanced · project reads ask first" or "Phenix chat") and #items == 5)
-  assert(opts.format_item(items[1]):find("remote, no Phenix sign-in", 1, true))
-  cb(items[pick])
+local tree = dofile(assert(vim.api.nvim_get_runtime_file("share/phenix-ai.nvim/tree_driver.lua", false)[1]))
+local function choose(drive)
+  return await(function(cb) runtime.new_session(cb) drive() end)
 end
-pick = 5
-local session, problem = await(runtime.new_session)
-assert(not session and problem and problem.kind == "authentication_required", vim.inspect(problem))
-pick = 0
-local cancelled, cancel_problem = await(runtime.new_session)
+local cancelled, cancel_problem = choose(function()
+  tree.enter("ChatGPT/")
+  assert(vim.wait(5000, function()
+    return table.concat(tree.lines(), "\n"):find("Sign in with ChatGPT", 1, true)
+  end, 10), table.concat(tree.lines(), "\n"))
+  tree.press("h")
+  tree.press("q")
+end)
 assert(not cancelled and cancel_problem.kind == "cancelled")
 local empty = assert(await(runtime.list_sessions))
 assert(not empty.partial and #empty.sessions == 0)
-vim.ui.select = original_select
 -- A native picker entering the compose window on close must not supersede
 -- the session it just selected. Exercise this offline even during outages.
 local ui = require("phenix_nvim.ui.auth")
@@ -80,15 +79,18 @@ vim.cmd("Phenix auth")
 local providers = picker()
 assert(providers[3]:match("1  openai$") and providers[4]:match("2  openrouter$"), vim.inspect(providers))
 assert(providers[5]:find("no sign-in method", 1, true))
+-- The account accepts only a typed key, so the next step asks for it.
+local util = require("phenix_nvim.util")
+local input_secret, asked = util.input_secret, nil
+util.input_secret = function(prompt, cb) asked = prompt cb(nil) end
 vim.fn.maparg("2", "n", false, true).callback()
-assert(picker()[3]:find("Enter API key", 1, true))
-vim.fn.maparg("q", "n", false, true).callback()
+assert(vim.wait(5000, function() return asked end, 10) and asked:find("API key", 1, true))
+util.input_secret = input_secret
 vim.cmd("Phenix new")
 local surface = assert(require("phenix_nvim.sidebar").current_surface())
 local created, failed = await(function(cb)
   frontend.new_session(cb)
-  assert(picker()[3]:find("remote, no Phenix sign-in", 1, true))
-  vim.fn.maparg("1", "n", false, true).callback()
+  tree.pick("OVHcloud", "Olala-v1.0-mini-7A1B")
 end)
 ui.select = select_provider
 assert(created and not failed, vim.inspect(failed))
