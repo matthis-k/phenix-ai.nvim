@@ -849,7 +849,7 @@ function Backend:call(op, args, callback)
           finish(callback, nil, {
             kind = err.kind, code = err.code, provider_code = err.provider_code,
             message = err.provider_code == "AuthenticationRequired" and "Provider rejected the key. Check it in :Phenix auth."
-              or err.provider_code == "Unavailable" and "Check the provider connection and unlock your desktop keyring."
+              or err.provider_code == "Unavailable" and "Check the provider connection. If you use a desktop keyring, unlock it."
               or "Phenix credential operation rejected",
           })
         end

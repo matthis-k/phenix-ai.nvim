@@ -150,14 +150,23 @@ Choose the destination for this chat.
 
 - Select **ovhcloud-anonymous** to use the remote Olala model without a key.
   The provider receives your prompt and chat history. Use non-sensitive text.
-- For ChatGPT, unlock your desktop Secret Service, run `:Phenix auth`, select
+- Select **claude-code** to use Claude through your installed Claude Code. Run
+  `claude` in a terminal and sign in first; a Claude subscription works. Phenix
+  does not see that sign-in. If `ANTHROPIC_API_KEY` is set where Neovim starts,
+  Claude Code bills that key instead. In the Advanced package
+  Claude can ask to read project files; you approve each call.
+- For ChatGPT, run `:Phenix auth`, select
   **openai** and **Sign in with ChatGPT**, and finish in the browser on the
   same machine. Choose the verified **chatgpt** account and a listed model.
   The launcher supports one ChatGPT registration per account directory.
 - For OpenRouter or OpenAI API billing, run `:Phenix auth` and enter a key.
-  Unlock your desktop Secret Service so Phenix can store the verified key. Select
+  Select
   **Choose a verified account**, your account, then a compatible model.
   Your provider can charge for inference.
+
+Phenix stores sign-ins and keys in your desktop keyring. Unlock it first. Without
+a keyring, it stores them in private files that are not encrypted, under
+`~/.local/state/phenix/fbp-managed/.credentials/`. A keyring is recommended.
 
 Cancel the picker to keep your draft. Start a new chat to change models.
 The launcher grants no local tools. Run `:Phenix session select` in the

@@ -123,7 +123,7 @@ function M.choose(client, list_methods, select, callback, anonymous, advanced)
       prompt = "Choose where to send this conversation",
       format_item = function(item)
         if item == accounts then return "Choose a verified account  (:Phenix auth to sign in)" end
-        return item.provider_id .. " / " .. item.model_id .. "  (remote, no key)"
+        return item.provider_id .. " / " .. item.model_id .. "  (remote, no Phenix sign-in)"
       end,
     }, function(choice)
       if not choice then callback(nil, problem("cancelled", "Provider selection cancelled")); return end

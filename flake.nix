@@ -6,7 +6,7 @@
     phenix-ai.url = "github:matthis-k/phenix-ai/f3f5e67998390a0f579b600283efe9f15914a3f7";
     # Opt-in preview only: ordinary Basic and Auth stay on their accepted runtime.
     phenix-ai-fbp = {
-      url = "github:matthis-k/phenix-ai/5992e4ab1cbc101e40ab894dcf9e679ed311be2f";
+      url = "github:matthis-k/phenix-ai/8c920cbbdd8048d677a4c1c8661073fed3d24108";
       inputs.phenix-flake-ci.follows = "phenix-flake-ci";
     };
     nixpkgs.follows = "phenix-ai/nixpkgs";
@@ -144,10 +144,13 @@
                 root="''${XDG_STATE_HOME:-$HOME/.local/state}/phenix/fbp-managed"
                 mkdir -p -- "$root"
                 exec ${phenix-ai-fbp.packages.${system}.phenix-agent}/bin/phenix-agent run \
-                  --frontend acp --profile ${profile} ${grants} --credential-store keyring \
+                  --frontend acp --profile ${profile} ${grants} --credential-store auto \
                   --grant-provider openrouter/api --grant-provider openai/api \
                   --grant-provider openai/chatgpt --session-root "$root" \
                   --grant-anonymous-model ovhcloud-anonymous/api/chat-completions/Olala-v1.0-mini-7A1B \
+                  --grant-anonymous-model claude-code/local/claude-code/sonnet \
+                  --grant-anonymous-model claude-code/local/claude-code/opus \
+                  --grant-anonymous-model claude-code/local/claude-code/haiku \
                   --provider-timeout-seconds 120
               '';
             };
