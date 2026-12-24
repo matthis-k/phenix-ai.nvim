@@ -1,5 +1,6 @@
 local runtime = require("phenix_nvim.runtime")
 local session_title = require("phenix_nvim.session_title")
+local usage = require("phenix_nvim.usage")
 
 local M = {}
 local attached = {}
@@ -106,6 +107,23 @@ local function routing_label(status, surface)
   return "route " .. short(value, 22)
 end
 
+local function displayed_width(value)
+  return vim.fn.strdisplaywidth((value:gsub("%%#.-#", ""):gsub("%%%%", "%%")))
+end
+
+-- The longest wording that fits, also without the `spare` cells of a less
+-- useful item. The second result tells whether that item must go. Without room,
+-- a limit that is close or reached still shows, and the left side is cut.
+local function usage_label(status, surface, room, spare)
+  if not surface_is_active(surface, status) then return nil end
+  local group, texts, urgent = usage.summary(status.usage, status.model_name, os.time())
+  for _, text in ipairs(texts) do
+    local width = vim.fn.strdisplaywidth(text)
+    if width <= room + spare then return segment(group, text), width > room end
+  end
+  if urgent then return segment(group, texts[#texts]), spare > 0 end
+end
+
 local function context_count(surface)
   local count = 0
   local document = surface and surface.compose
@@ -132,9 +150,10 @@ local function transcript_value(surface)
     table.insert(parts, "  ·  ")
     table.insert(parts, segment("Identifier", session))
   end
+  local execution_at
   if execution_text ~= nil then
-    table.insert(parts, "  ·  ")
-    table.insert(parts, segment(execution_group, execution_text))
+    table.insert(parts, "  ·  " .. segment(execution_group, execution_text))
+    execution_at = #parts
   end
 
   local right = {}
@@ -145,6 +164,15 @@ local function transcript_value(surface)
   end
   if routing ~= nil then
     table.insert(right, segment("Comment", routing))
+  end
+  -- Separator, edges and a gap to the left side.
+  local taken = displayed_width(table.concat(parts) .. table.concat(right, "  ·  ")) + 8
+  -- That nothing is running is not worth space that a limit needs.
+  local spare = execution_text == "settled" and displayed_width(parts[execution_at]) or 0
+  local limits, crowded = usage_label(status, surface, surface_width(surface) - taken, spare)
+  if limits ~= nil then
+    table.insert(right, limits)
+    if crowded then table.remove(parts, execution_at) end
   end
   if #right > 0 then
     table.insert(parts, "%=")

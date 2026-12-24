@@ -62,15 +62,18 @@ function M.execute(options)
   end
   if command == "usage" then
     if #args ~= 0 then usage("Usage: Phenix usage"); return end
-    require("phenix_nvim.runtime").capabilities(function(report, err)
+    require("phenix_nvim.runtime").usage(function(report, err)
       if err then util.notify(err.message, vim.log.levels.ERROR); return end
+      local lines = require("phenix_nvim.usage").lines(report.usage, report.model_name, os.time())
       local turn = report.last_turn
-      if not turn then util.notify("No live turn report for this session", vim.log.levels.INFO); return end
-      util.notify(string.format(
-        "Last turn · %d %s (%d failed) · last usage · %s input / %s output tokens",
-        turn.tool_calls, turn.tool_calls == 1 and "tool call" or "tool calls", turn.failed_tools,
-        turn.last_input_tokens or "?", turn.last_output_tokens or "?"
-      ), vim.log.levels.INFO)
+      if turn then
+        lines[#lines + 1] = string.format(
+          "Last turn · %d %s (%d failed) · last usage · %s input / %s output tokens",
+          turn.tool_calls, turn.tool_calls == 1 and "tool call" or "tool calls", turn.failed_tools,
+          turn.last_input_tokens or "?", turn.last_output_tokens or "?"
+        )
+      end
+      util.notify(table.concat(lines, "\n"), vim.log.levels.INFO)
     end)
     return
   end

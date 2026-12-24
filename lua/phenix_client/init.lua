@@ -17,6 +17,7 @@ local operations = {
   import_credential = { name = "credentials.import" },
   bind_credential_environment = { name = "credentials.bind_environment" },
   revoke_credential = { name = "credentials.revoke" },
+  session_usage = { permission = { "management", "usage_reports" }, name = "sessions.usage" },
   list_models = { permission = { "management", "models" }, name = "models.list" },
   set_model = { permission = { "management", "model_selection" }, name = "models.select" },
   new_session = { permission = { "session_operations", "new" }, name = "sessions.new" },
@@ -328,6 +329,12 @@ function Client:load_session(id, callback)
 end
 
 -- Continue an existing session with another selected model. Phenix replays it.
+-- How much of its limits the account of a session has left. Asks no model.
+function Client:session_usage(id, callback)
+  assert(type(id) == "string" and id ~= "")
+  self:_call("session_usage", { session_id = id }, callback)
+end
+
 function Client:switch_session(id, selection, callback)
   assert(type(id) == "string" and id ~= "")
   assert(type(selection) == "table")

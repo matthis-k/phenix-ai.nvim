@@ -22,6 +22,8 @@ local state = {
   -- What this editor chose or was told per session: { label, selection? }.
   models = {},
   running = {},
+  -- Per session: phenix.Usage of its account, plus when to ask again.
+  usage = {},
   listeners = {},
   projection = Transcript.new(),
   pending = {},
@@ -210,6 +212,7 @@ function M.disconnect()
   state.turns = {}
   state.models = {}
   state.running = {}
+  state.usage = {}
   dismiss_session()
   state.replay_revision = {}
   state.projection = Transcript.new()
@@ -217,6 +220,54 @@ function M.disconnect()
   flush_waiters(nil, { kind = "disconnected", message = "Phenix connection closed" })
   emit("sessions", state.projection:session_state())
   emit("status", M.status())
+end
+
+local USAGE_INTERVAL = 60
+
+-- Ask after `delay` seconds how much the session's account has left. A later
+-- call replaces a waiting one. Usage is information only: a failure keeps the
+-- last report and never interrupts the user.
+local function refresh_usage(client, session_id, delay)
+  local management = (client:capabilities() or {}).management or {}
+  if management.usage_reports ~= true then return end
+  local entry = state.usage[session_id] or { windows = {} }
+  state.usage[session_id] = entry
+  entry.request = (entry.request or 0) + 1
+  local request = entry.request
+  local function current()
+    return state.client == client and state.usage[session_id] == entry
+      and entry.request == request
+  end
+  local function ask()
+    if not current() then return end
+    entry.asked_at = os.time()
+    client:session_usage(session_id, function(report)
+      if not current() then return end
+      if report then
+        entry.reported, entry.observed_at = report.reported, report.observed_at
+        entry.windows = report.windows
+      end
+      emit("status", M.status())
+      -- The numbers change by themselves only at a reset.
+      local now, reset = os.time(), nil
+      for _, window in ipairs(entry.windows) do
+        if window.resets_at and window.resets_at > now then
+          reset = math.min(reset or window.resets_at, window.resets_at)
+        end
+      end
+      if reset and session_id == state.active then
+        refresh_usage(client, session_id, reset - now + 5)
+      end
+    end)
+  end
+  if delay > 0 then vim.defer_fn(ask, delay * 1000) else ask() end
+end
+
+-- Reading usage can start a process, so do it at most once a minute.
+local function refresh_usage_soon(client, session_id)
+  local asked_at = (state.usage[session_id] or {}).asked_at
+  refresh_usage(client, session_id,
+    asked_at and math.max(0, asked_at + USAGE_INTERVAL - os.time()) or 0)
 end
 
 local function choose_managed(client, session_id, callback)
@@ -242,6 +293,7 @@ function M.new_session(callback)
         if revision == state.active_revision then state.active = result.session_id end
         state.known[result.session_id] = true
         emit("status", M.status())
+        refresh_usage(client, result.session_id, 0)
       end
       if callback then callback(result, problem) end
     end
@@ -308,6 +360,9 @@ local function reload(client, session_id, revision, load, callback)
       if revision == state.active_revision then state.active = session_id end
       state.known[session_id] = true
       state.turns[session_id] = nil
+      -- Another model can belong to another account.
+      state.usage[session_id] = nil
+      refresh_usage(client, session_id, 0)
     end
     emit("sessions", state.projection:session_state())
     emit("status", M.status())
@@ -367,6 +422,7 @@ function M.activate_session(session_id, callback)
     state.active_revision = state.active_revision + 1
     state.active = session_id
     emit("status", M.status())
+    if state.client then refresh_usage_soon(state.client, session_id) end
     if callback then callback(state.projection:session(session_id), nil) end
   else
     M.resume_session(session_id, callback)
@@ -473,7 +529,17 @@ function M.prompt(session_id, segments, callback)
     client:send_content(session_id, content, function(result, send_error)
       if retired_reply(client, callback) then return end
       state.running[session_id] = nil
+      local refused = send_error ~= nil and send_error.usage_limit == true
+      if refused or (result and result.stop_reason == "end_turn") then
+        state.usage[session_id] = state.usage[session_id] or { windows = {} }
+        state.usage[session_id].refused = refused
+      end
       emit("status", M.status())
+      if send_error then
+        refresh_usage(client, session_id, 0)
+      else
+        refresh_usage_soon(client, session_id)
+      end
       dismiss_session(session_id)
       if state.replay_revision[session_id] == revision and result and result.stop_reason == "end_turn" then
         state.turns[session_id] = vim.deepcopy(result.turn)
@@ -566,6 +632,31 @@ function M.capabilities(callback)
         view.model_catalog_error = failure
       end
       if callback then callback(view, nil) end
+    end)
+  end)
+end
+
+-- Report the limits of the active session's account, asking again first.
+function M.usage(callback)
+  connected(function(client, err)
+    if err then callback(nil, err); return end
+    local id = state.active
+    local function report()
+      local status = M.status(id)
+      callback({ usage = status.usage, model_name = status.model_name,
+        last_turn = vim.deepcopy(state.turns[id]) }, nil)
+    end
+    local management = (client:capabilities() or {}).management or {}
+    if not id or management.usage_reports ~= true then report(); return end
+    client:session_usage(id, function(value)
+      if retired_reply(client, callback) then return end
+      local entry = state.usage[id]
+      if value and entry then
+        entry.reported, entry.observed_at = value.reported, value.observed_at
+        entry.windows = value.windows
+        emit("status", M.status())
+      end
+      report()
     end)
   end)
 end
@@ -1138,6 +1229,7 @@ function M.status(session_id)
     error = state.error,
     session_id = id,
     model_name = model and model.label or nil,
+    usage = id and vim.deepcopy(state.usage[id]) or nil,
     execution_state = id and state.running[id] and "running" or nil,
   }
 end

@@ -26,6 +26,19 @@ Use `:Phenix new` to open a chat, write into the compose window, and press Enter
 
 Model identity is read from ACP session configuration; `:Phenix model` selects from currently authorized runtime choices. The opt-in OpenAI API preset supports `:Phenix auth` for the specifically admitted profile. The default Basic preset remains scripted and its provider management can be metadata-only. Session listing is partial (sessions known to this connection). The combined P1 auth package provides a separately authorized ChatGPT OAuth connection; this does not establish a particular ChatGPT subscription entitlement. Full cross-provider routing, arbitrary account switching, client-side tool admission, logs, and image prompts remain unsupported and must not fall back to a legacy client. Text and resource-link prompts are supported.
 
+## Usage limits
+
+The window bar shows, next to the model, the limit that this model reaches first:
+how much is left and when it resets. It turns to a warning at 20% left and to an
+error when the limit is reached. A narrow window shortens the text and drops it
+first, unless the limit is close or reached. `:Phenix usage` lists every limit.
+
+Only providers that report their usage appear here: Claude Code (plan limits) and
+OpenRouter (budgets of the key). ChatGPT offers no such report, so the bar shows
+only "usage limit reached" after ChatGPT refuses a prompt, without a reset time.
+Phenix reads the numbers when a chat opens and after an answer, at most once a
+minute.
+
 ## Opt-in verified OpenAI API authentication
 
 Use the `phenix-ai-nvim-openai-api` package (or distribution
@@ -208,8 +221,8 @@ read a specific file and summarize it.
   messages and gets up to eight tool calls per turn. It has no write or
   command grant. Review interrupted reads before continuing.
 - Use `:Phenix capabilities` for the active harness and `:Phenix usage` for
-  the last completed live turn. Token counts are the last provider report,
-  with `?` for missing values. Replay clears this report.
+  the account's usage limits and the last completed live turn. Token counts are
+  the last provider report, with `?` for missing values. Replay clears the turn.
 
 Managed and Advanced share account storage and the launcher lock. Each
 preset lists and reopens only its own conversations.
